@@ -94,6 +94,16 @@ final class CodexClientCompatibility {
     /** Shadow input for generic Chat middleware/Guard; the final Codex request uses the original. */
     static JSONObject responsesForProjection(JSONObject request) {
         JSONObject body = responses(request);
+        // Only the temporary Chat view needs these substitutions. Native dispatch
+        // validates the final body and retains the original tools, effort and tier.
+        String tier = body.optString("service_tier");
+        if ("priority".equals(tier) || "fast".equals(tier) || "ultrafast".equals(tier))
+            body.remove("service_tier");
+        JSONObject reasoningOptions = body.optJSONObject("reasoning");
+        if (reasoningOptions != null && java.util.Arrays.asList("max", "ultra", "persistent")
+                .contains(reasoningOptions.optString("effort"))) reasoningOptions.remove("effort");
+        JSONObject choice = body.optJSONObject("tool_choice");
+        if (choice != null && nativeTool(choice.optString("type"))) body.remove("tool_choice");
         JSONArray input = body.optJSONArray("input");
         if (input != null) {
             JSONArray projected = new JSONArray();
@@ -108,6 +118,16 @@ final class CodexClientCompatibility {
                     JSONObject message = projectFields(item, "type", "role", "content", "id", "status");
                     projectContent(message, "content");
                     projected.put(message);
+                } else if ("custom_tool_call".equals(type)) {
+                    if (!(item.opt("input") instanceof String)) throw new IllegalArgumentException("Invalid custom tool input");
+                    JSONObject call = projectFields(item, "id", "call_id", "name", "status");
+                    projected.put(call.put("type", "function_call").put("arguments",
+                            new JSONObject().put("input", item.getString("input")).toString()));
+                } else if ("custom_tool_call_output".equals(type)) {
+                    projected.put(projectFields(item, "id", "call_id", "output", "status").put("type", "function_call_output"));
+                } else if ("web_search_call".equals(type)) {
+                    // Server-managed search history has no corresponding Chat message.
+                    continue;
                 } else if ("function_call".equals(type)) {
                     projected.put(projectFields(item, "type", "id", "call_id", "name", "arguments", "status"));
                 } else if ("function_call_output".equals(type)) {
@@ -151,6 +171,11 @@ final class CodexClientCompatibility {
         return out;
     }
 
+    private static boolean nativeTool(String type) {
+        return "web_search".equals(type) || "web_search_preview".equals(type)
+                || "custom".equals(type) || "tool_search".equals(type);
+    }
+
     private static void projectionTools(JSONArray tools, JSONArray out, int depth) {
         if (depth > 64) throw new IllegalArgumentException("Codex tool namespace nesting is too deep");
         for (int i = 0; i < tools.length(); i++) {
@@ -162,7 +187,9 @@ final class CodexClientCompatibility {
                 projectionTools(nested, out, depth + 1);
             } else if ("function".equals(tool.optString("type")))
                 out.put(projectFields(tool, "type", "name", "description", "parameters", "strict"));
-            else out.put(tool);
+            else if ("custom".equals(tool.optString("type"))) {
+                out.put(projectFields(tool, "name", "description").put("type", "function"));
+            } else if (!nativeTool(tool.optString("type"))) out.put(tool);
         }
     }
 

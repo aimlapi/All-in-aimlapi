@@ -566,6 +566,37 @@ public final class StreamLoopGuardAndTransportOfflineTest {
     }
 
     public static void main(String[] args) throws Exception {
+        String spaces = String.join("", Collections.nCopies(32767, " "));
+        StreamLoopGuard guard = new StreamLoopGuard();
+        check(guard.arguments("one", spaces, true) == null, "below limit");
+        check(guard.arguments("two", " ", true) == null, "interleaved calls isolated");
+        check(guard.arguments("one", "\\u00", true) == null && guard.arguments("one", "0a", true) != null,
+                "split Unicode whitespace escape reaches limit");
+        check(guard.arguments("code", spaces + "\\\\n ", true) == null, "literal backslash is significant");
+        check(guard.arguments("raw", spaces + "\\n", false) == null, "raw custom input is not JSON");
+        JSONObject block = new JSONObject().put("type","content_block_delta").put("index",1)
+                .put("delta",new JSONObject().put("type","input_json_delta").put("partial_json",spaces+" "));
+        check(guard.feedSseJson(block) != null, "Messages stops blank arguments");
+        for (String type : new String[]{"response.function_call_arguments.delta","response.custom_tool_call_input.delta"}) {
+            check(guard.feedSseJson(new JSONObject().put("type",type).put("delta",spaces+" ")) != null, type);
+        }
+        JSONObject call = new JSONObject().put("function", new JSONObject().put("arguments", spaces + "\t"));
+        JSONObject delta = new JSONObject().put("tool_calls",new JSONArray().put(call));
+        check(guard.feedSseJson(new JSONObject().put("choices",new JSONArray().put(new JSONObject().put("delta",delta)))) != null,
+                "Chat stops blank arguments");
+        JSONObject blank = new JSONObject().put("type","response.function_call_arguments.delta").put("delta",spaces);
+        String wire = "data: " + blank + "\n\ndata: " + blank.put("delta"," ") + "\n\n";
+        NativeResponseLifecycle lifecycle = new NativeResponseLifecycle(null,System.currentTimeMillis(),null);
+        try (java.io.InputStream nativeStream = lifecycle.wrapSse(new java.io.ByteArrayInputStream(
+                wire.getBytes(java.nio.charset.StandardCharsets.UTF_8)), null, status -> {})) {
+            byte[] buffer = new byte[127];
+            try {
+                while (nativeStream.read(buffer) != -1) { }
+                throw new AssertionError("native passthrough must stop blank tool deltas");
+            } catch (java.io.IOException expected) {
+                check(expected.getMessage().contains("32768"), "native passthrough diagnostic");
+            }
+        }
         Path dir = Files.createTempDirectory("loop-transport-");
         List<UsageLedger.Row> rows = Collections.synchronizedList(new ArrayList<UsageLedger.Row>());
         try {

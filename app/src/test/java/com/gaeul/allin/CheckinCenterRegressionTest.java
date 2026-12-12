@@ -69,5 +69,26 @@ public final class CheckinCenterRegressionTest {
             check(!c.enqueue("workbuddy","a",false).getBoolean("accepted"),"only one queued batch");check(c.runOne("workbuddy","a",false).getString("outcome").equals("running"),"same account concurrent call excluded");check(calls.get()==1,"one actual mutation while concurrent");release.countDown();
         }finally{release.countDown();}
     }
-    public static void main(String[] args)throws Exception {daily();unknownAndFailure();currentAccountAndSafety();concurrency();System.out.println("CheckinCenterRegressionTest PASS: "+checks+" checks");}
+    private static void retainReward() throws Exception {
+        Host host = new Host(config("workbuddy", account("a")));
+        long[] clock = {1794564000000L};
+        CheckinCenter.Transport transport = new CheckinCenter.Transport() {
+            public JSONObject checkin(String provider, JSONObject account) {
+                return new JSONObject().put("verified", true).put("outcome", "claimed").put("credit", 30).put("streak", 3);
+            }
+            public JSONObject status(String provider, JSONObject account) {
+                return new JSONObject().put("verified", true).put("outcome", "done");
+            }
+        };
+        try (CheckinCenter center = new CheckinCenter(host, transport, () -> clock[0])) {
+            center.runOne("workbuddy", "a", true);
+            JSONObject same = center.reconcile("workbuddy","a").getJSONObject("result");
+            check(same.optInt("credit") == 30 && same.optInt("streak") == 3, "recheck keeps reward");
+            clock[0] = CheckinCenter.nextDay(clock[0]) + 1000;
+            JSONObject next = center.reconcile("workbuddy","a").getJSONObject("result");
+            check(!next.has("credit") && !next.has("streak"), "new day clears old reward");
+        }
+    }
+
+    public static void main(String[] args)throws Exception {retainReward();daily();unknownAndFailure();currentAccountAndSafety();concurrency();System.out.println("CheckinCenterRegressionTest PASS: "+checks+" checks");}
 }

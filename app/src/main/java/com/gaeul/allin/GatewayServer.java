@@ -12614,6 +12614,8 @@ public class GatewayServer extends NanoHTTPD {
                                 m.put("id", fullId);
                                 m.put("object", "model");
                                 m.put("owned_by", CustomProvider.isCustom(p)?p.optString("name", "Custom API"):pid);
+                                if ("codex".equals(pid) && p.optJSONObject("modelMeta") != null)
+                                    CodexAuth.addModelCapabilities(m, p.getJSONObject("modelMeta").optJSONObject(mName));
                                 if (CustomProvider.isCustom(p)) {
                                     m.put("name",mName).put("display_name",mName).put("provider_name",p.optString("name"));
                                 } else if ("qoder".equals(p.optString("protocol"))) {
@@ -26945,6 +26947,7 @@ public class GatewayServer extends NanoHTTPD {
                     mo.put("slug", m);
                     mo.put("display_name", m);
                     mo.put("visibility", "show");
+                    CodexAuth.addModelCapabilities(mo, info.catalogMetadata.optJSONObject(m));
                     mArr.put(mo);
                 }
                 res.put("models", mArr);
@@ -27595,6 +27598,7 @@ public class GatewayServer extends NanoHTTPD {
         BufferedReader reader=new BoundedSseReader(new InputStreamReader(source,java.nio.charset.StandardCharsets.UTF_8));
         UsageLedger.Row row=U_ROW.get();
         JSONObject result=null; String line;
+        StreamLoopGuard argumentGuard = new StreamLoopGuard();
         try { while((line=reader.readLine())!=null) {
             if(line.startsWith("event:")) {
                 String ev = line.substring(6).trim();
@@ -27605,6 +27609,8 @@ public class GatewayServer extends NanoHTTPD {
             if(data.isEmpty())continue;
             if("[DONE]".equals(data)) { if (row == null || row.sseTerminal == null) recordRowSseEvent(row, "[DONE]"); continue; }
             JSONObject event=new JSONObject(data); String type=event.optString("type");
+            StreamLoopGuard.Trip trip = argumentGuard.responseArguments(event);
+            if (trip != null) throw new IOException(trip.diagnosticMessage());
             if (!type.isEmpty()) recordRowSseEvent(row, type);
             if("response.failed".equals(type)||"error".equals(type)) {
                 JSONObject respObj = event.optJSONObject("response");
@@ -28717,6 +28723,7 @@ public class GatewayServer extends NanoHTTPD {
                 return out;
             } else {
                 UsageLedger.Row codexUsage = U_ROW.get();
+                StreamLoopGuard argumentGuard = new StreamLoopGuard();
                 JSONObject completed = null;
                 try (BoundedSseReader reader = new BoundedSseReader(new InputStreamReader(is, java.nio.charset.StandardCharsets.UTF_8))) {
                     String line;
@@ -28735,6 +28742,8 @@ public class GatewayServer extends NanoHTTPD {
                         }
                         JSONObject event = new JSONObject(data);
                         String eventType = event.optString("type");
+                        StreamLoopGuard.Trip trip = argumentGuard.responseArguments(event);
+                        if (trip != null) throw new IOException(trip.diagnosticMessage());
                         if (!eventType.isEmpty()) recordRowSseEvent(codexUsage, eventType);
                         if ("response.completed".equals(eventType) || "response.incomplete".equals(eventType)) {
                             JSONObject terminal = event.optJSONObject("response");
@@ -29181,7 +29190,7 @@ public class GatewayServer extends NanoHTTPD {
                 || !GatewayAccessCatalog.poolFingerprint(expected).equals(GatewayAccessCatalog.poolFingerprint(current)))
             throw new IOException("Codex account pool changed");
         JSONArray array = new JSONArray(models);
-        persistProviderCatalog("codex", expected, array, new JSONObject());
+        persistProviderCatalog("codex", expected, array, info.catalogMetadata);
         return jsonResponse(new JSONObject().put("ok", true).put("provider", "codex").put("count", array.length())
                 .put("models", array).put("message", "已从 Codex 云端同步 " + array.length() + " 个可用模型"));
     }
@@ -29319,7 +29328,7 @@ public class GatewayServer extends NanoHTTPD {
                         if (current != null && currentAcc != null
                                 && accountIncarnation("codex", identity) == incarnation
                                 && GatewayAccessCatalog.poolFingerprint(expectedProvider).equals(GatewayAccessCatalog.poolFingerprint(current))) {
-                            persistProviderCatalog("codex", expectedProvider, new JSONArray(models), new JSONObject());
+                            persistProviderCatalog("codex", expectedProvider, new JSONArray(models), info.catalogMetadata);
                             return accId;
                         }
                     }

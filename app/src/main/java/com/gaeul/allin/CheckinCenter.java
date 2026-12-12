@@ -368,6 +368,13 @@ final class CheckinCenter implements AutoCloseable {
                         .put("message", previous.optString("message"));
             }
             if(previous!=null){if(previous.has("actionAt"))answer.put("actionAt",previous.opt("actionAt")).put("actionAutomatic",previous.optBoolean("actionAutomatic",previous.optBoolean("automatic",false)));else if(previous.has("automatic"))answer.put("actionAt",previous.optLong("at")).put("actionAutomatic",previous.optBoolean("automatic"));}
+            // previous is already scoped to this account fingerprint and local day.
+            if (verified && "done".equals(outcome) && confirmed(previous)) {
+                if (!answer.has("credit") && previous.has("credit")) {
+                    answer.put("credit", previous.opt("credit")).put("unit", previous.optString("unit", "积分"));
+                }
+                if (!answer.has("streak") && previous.has("streak")) answer.put("streak", previous.opt("streak"));
+            }
             if(verified)answer.put("confirmedAt",clock.now());
             answer.put("day",day(clock.now())).put("at",clock.now()).put("fingerprint",fp).put("nextAt",verified&&"not_checked".equals(outcome)?clock.now():nextDay(clock.now()));
             synchronized(host.lock()){live();JSONObject current=account(host.config(),provider,id);if(current==null||!fp.equals(fingerprint(current)))throw new IOException("account changed");JSONObject next=copy(host.config());putRecord(next,k,answer);if(!host.save(next))throw new IOException("status save failed");}

@@ -104,6 +104,9 @@ final class NativeResponseLifecycle {
         volatile int status;volatile String error="";long count;
         final IntConsumer overloadObserved;
         final byte[] sseFrame;
+        private final StreamLoopGuard toolGuard = new StreamLoopGuard();
+        private java.io.ByteArrayOutputStream largeArgumentFrame;
+        private boolean argumentFrameTooLarge;
         int sseLength;
         boolean sseOverflow, sseLineStarted, ssePreviousCr, unresolvedOversize;
         Body(InputStream source,HttpURLConnection connection,int status,long length,IntConsumer overloadObserved){
@@ -122,13 +125,18 @@ final class NativeResponseLifecycle {
         void finish(Boolean delivered){complete(status,status>=400 && error.isEmpty()?"Native upstream request rejected":error,delivered);}
         void beforeRead()throws IOException{if(closed.get())throw new IOException("Native response closed");if(context!=null)context.check();}
         /** Observe terminal events using a bounded prefix while forwarding the original bytes. */
-        void tap(int value) {
+        void tap(int value) throws IOException {
             if (sseFrame == null || failed || value < 0) return;
             if (value == '\n' && ssePreviousCr) { ssePreviousCr = false; return; }
             ssePreviousCr = value == '\r';
             if (ssePreviousCr || value == '\n') {
                 if (!sseLineStarted) {
-                    if (sseLength > 0) inspectSseFrame();
+                    if (sseLength > 0) {
+                        inspectToolArguments();
+                        inspectSseFrame();
+                    }
+                    largeArgumentFrame = null;
+                    argumentFrameTooLarge = false;
                     sseLength = 0;
                     sseOverflow = false;
                     return;
@@ -137,8 +145,54 @@ final class NativeResponseLifecycle {
                 sseLineStarted = false;
             } else sseLineStarted = true;
             if (sseLength < sseFrame.length) sseFrame[sseLength++] = (byte)value;
-            else sseOverflow = true;
+            else {
+                // JSON members are unordered. The delta can fill the entire prefix before type appears.
+                if (!sseOverflow && (argumentMarker(sseFrame, sseLength)
+                        || new String(sseFrame, 0, sseLength, StandardCharsets.UTF_8).contains("\"delta\""))) {
+                    largeArgumentFrame = new java.io.ByteArrayOutputStream(16384);
+                    largeArgumentFrame.write(sseFrame, 0, sseLength);
+                }
+                sseOverflow = true;
+                if (largeArgumentFrame != null) {
+                    if (largeArgumentFrame.size() < BoundedSseReader.MAX_EVENT_CHARS * 4L) largeArgumentFrame.write(value);
+                    else {
+                        largeArgumentFrame = null;
+                        argumentFrameTooLarge = true;
+                    }
+                }
+            }
         }
+        // Keep the existing 8 KiB diagnostic window independent of argument parsing.
+        private boolean argumentMarker(byte[] bytes, int length) {
+            String prefix = new String(bytes, 0, length, StandardCharsets.UTF_8);
+            return prefix.contains("response.function_call_arguments.delta")
+                    || prefix.contains("response.custom_tool_call_input.delta");
+        }
+
+        private void inspectToolArguments() throws IOException {
+            if (argumentFrameTooLarge && argumentMarker(sseFrame, sseLength))
+                throw new IOException("Codex tool argument event exceeds the SSE event budget");
+            if (largeArgumentFrame == null && (sseOverflow || !argumentMarker(sseFrame, sseLength))) return;
+            String raw = largeArgumentFrame == null ? new String(sseFrame, 0, sseLength, StandardCharsets.UTF_8)
+                    : largeArgumentFrame.toString("UTF-8");
+            if (!raw.contains("response.function_call_arguments.delta")
+                    && !raw.contains("response.custom_tool_call_input.delta")) return;
+            StringBuilder data = new StringBuilder();
+            String eventName = "";
+            for (String line : raw.split("\n")) {
+                if (line.startsWith("event:")) eventName = line.substring(6).trim();
+                if (!line.startsWith("data:")) continue;
+                if (data.length() > 0) data.append('\n');
+                data.append(line.substring(5).trim());
+            }
+            JSONObject event;
+            try { event = new JSONObject(data.toString()); }
+            catch (RuntimeException invalid) { return; }
+            if (!event.has("type")) event.put("type", eventName);
+            StreamLoopGuard.Trip trip = toolGuard.responseArguments(event);
+            if (trip != null) throw new IOException(trip.diagnosticMessage());
+        }
+
         void inspectSseFrame() {
             // Most frames are deltas. Decode UTF-8/JSON only if an error marker is present.
             boolean marker = false;

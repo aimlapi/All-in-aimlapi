@@ -172,7 +172,7 @@ public final class CodexRequestPolicy {
         body.put("stream", true);
         body.put("store", false);
         if (!body.has("instructions")) body.put("instructions", "");
-        body.put("tool_choice", "auto");
+        if (body.isNull("tool_choice")) body.put("tool_choice", "auto");
         if (!body.has("parallel_tool_calls")) body.put("parallel_tool_calls", true);
         if (!body.has("text")) body.put("text", new JSONObject().put("verbosity", "medium"));
         normalizeReasoning(body);

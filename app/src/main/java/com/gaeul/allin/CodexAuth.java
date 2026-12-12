@@ -112,6 +112,7 @@ public class CodexAuth {
         RefreshCommitFailure() { super("Codex credential commit failed"); }
     }
     public static class SignInInfo {
+        transient JSONObject catalogMetadata = new JSONObject();
         public transient RefreshCommit refreshCommit;
         public transient RefreshGuard beforeRefresh;
         transient RefreshWire refreshWire;
@@ -867,6 +868,7 @@ public class CodexAuth {
     static List<String> syncModelsStrict(SignInInfo info, CatalogConnectionFactory factory) {
         List<String> list = new ArrayList<>();
         if (info == null || "apikey".equals(info.authMode)) return list;
+        info.catalogMetadata = new JSONObject();
 
         try {
             if (!info.refreshToken.isEmpty() && (info.accessToken.isEmpty()
@@ -890,6 +892,42 @@ public class CodexAuth {
             }
         } catch (RefreshCommitFailure failure) { throw failure; }
         catch (Exception ignored) { return list; }
+    }
+
+    static void addModelCapabilities(JSONObject model, JSONObject meta) {
+        if (meta == null) return;
+        for (String field : new String[]{"context_window", "max_context_window", "default_reasoning_level"})
+            if (meta.has(field)) model.put(field, meta.opt(field));
+        JSONArray levels = meta.optJSONArray("levels");
+        if (levels != null) {
+            JSONArray supported = new JSONArray();
+            for (int i = 0; i < levels.length(); i++)
+                supported.put(new JSONObject().put("effort", levels.optString(i)));
+            model.put("supported_reasoning_levels", supported);
+        }
+    }
+
+    static JSONObject modelMetadata(JSONObject model) {
+        JSONObject meta = new JSONObject();
+        for (String field : new String[]{"context_window", "max_context_window"}) {
+            Object raw = model.opt(field);
+            if (!(raw instanceof Number)) continue;
+            double value = ((Number) raw).doubleValue();
+            if (value > 0 && value <= Integer.MAX_VALUE && value == Math.rint(value)) meta.put(field, (int) value);
+        }
+        if (meta.has("context_window")) meta.put("contextWindow", meta.getInt("context_window"));
+        JSONArray supported = model.optJSONArray("supported_reasoning_levels");
+        JSONArray levels = new JSONArray();
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        for (int i = 0; supported != null && i < Math.min(32, supported.length()); i++) {
+            JSONObject level = supported.optJSONObject(i);
+            String effort = level == null ? supported.optString(i, "") : level.optString("effort", "");
+            if (effort.matches("[a-z][a-z0-9_-]{0,31}") && seen.add(effort)) levels.put(effort);
+        }
+        if (levels.length() > 0) meta.put("levels", levels);
+        String defaultLevel = model.optString("default_reasoning_level");
+        if (seen.contains(defaultLevel)) meta.put("default_reasoning_level", defaultLevel);
+        return meta;
     }
 
     private static List<String> readCatalog(SignInInfo info, CatalogConnectionFactory factory,
@@ -928,7 +966,11 @@ public class CodexAuth {
                             String slug = m.optString("slug", "").trim();
                             String vis = m.optString("visibility", "");
                             if (!slug.isEmpty() && !"hide".equalsIgnoreCase(vis)) {
-                                if (!list.contains(slug)) list.add(slug);
+                                if (!list.contains(slug)) {
+                                    list.add(slug);
+                                    JSONObject metadata = modelMetadata(m);
+                                    if (metadata.length() > 0) info.catalogMetadata.put(slug, metadata);
+                                }
                             }
                         }
                     }

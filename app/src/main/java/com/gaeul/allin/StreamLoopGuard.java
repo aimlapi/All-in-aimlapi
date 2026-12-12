@@ -28,6 +28,7 @@ final class StreamLoopGuard {
 
     static final class Trip {
         final boolean reasoning;
+        private boolean blankArguments;
         final List<String> units;
         final int window;
         final boolean runOn;
@@ -43,6 +44,7 @@ final class StreamLoopGuard {
 
         /** 用于响应与账本的无隐私泄露摘要文案。 */
         String diagnosticMessage() {
+            if (blankArguments) return "Tool argument stream aborted after 32768 consecutive whitespace characters";
             String channel = reasoning ? "thinking" : "content";
             if (runOn) {
                 return "Upstream stream aborted due to run-on repetition loop (" + channel + ", chars=" + window + ")";
@@ -52,6 +54,71 @@ final class StreamLoopGuard {
             }
             return "Upstream stream aborted due to repetition loop (" + channel + ", window=" + window + ", unique=" + units.size() + ")";
         }
+    }
+
+    private static final int BLANK_LIMIT = 32768;
+    private final Map<String, BlankRun> argumentRuns = new HashMap<>();
+
+    private static final class BlankRun {
+        int count;
+        int hexDigits;
+        int hexValue;
+        boolean escape;
+
+        boolean append(String value, boolean json) {
+            for (int i = 0; i < value.length(); i++) {
+                char ch = value.charAt(i);
+                if (hexDigits > 0) {
+                    int digit = Character.digit(ch, 16);
+                    if (digit < 0) {
+                        hexDigits = 0;
+                        count = 0;
+                        continue;
+                    }
+                    hexValue = (hexValue << 4) | digit;
+                    if (--hexDigits > 0) continue;
+                    ch = (char) hexValue;
+                } else if (escape) {
+                    escape = false;
+                    if (ch == 'u') {
+                        hexDigits = 4;
+                        hexValue = 0;
+                        continue;
+                    }
+                    if (ch == 'n' || ch == 't' || ch == 'r') ch = ' ';
+                    else { count = 0; continue; }
+                } else if (json && ch == '\\') {
+                    escape = true;
+                    continue;
+                }
+                if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n') {
+                    if (++count >= BLANK_LIMIT) return true;
+                } else count = 0;
+            }
+            return false;
+        }
+    }
+
+    Trip arguments(String key, String value, boolean json) {
+        if (value == null || value.isEmpty()) return null;
+        BlankRun run = argumentRuns.get(key);
+        if (run == null) {
+            if (argumentRuns.size() >= 1024) argumentRuns.clear();
+            run = new BlankRun();
+            argumentRuns.put(key, run);
+        }
+        if (!run.append(value, json)) return null;
+        Trip trip = new Trip(false, null, BLANK_LIMIT, false, 0);
+        trip.blankArguments = true;
+        return trip;
+    }
+
+    Trip responseArguments(JSONObject event) {
+        String type = event.optString("type");
+        boolean json = "response.function_call_arguments.delta".equals(type);
+        if (!json && !"response.custom_tool_call_input.delta".equals(type)) return null;
+        return arguments(type + ":" + event.optInt("output_index", 0) + ":" + event.optString("item_id"),
+                stringField(event, "delta"), json);
     }
 
     private final UnitRun think = new UnitRun();
@@ -91,10 +158,14 @@ final class StreamLoopGuard {
     Trip feedSseJson(JSONObject event) {
         if (event == null) return null;
         String type = stringField(event, "type");
+        Trip argumentTrip = responseArguments(event);
+        if (argumentTrip != null) return argumentTrip;
         if ("content_block_delta".equals(type)) {
             JSONObject delta = event.optJSONObject("delta");
             if (delta == null) return null;
             String dType = stringField(delta, "type");
+            if ("input_json_delta".equals(dType))
+                return arguments("block:" + event.optInt("index", 0), stringField(delta, "partial_json"), true);
             if ("text_delta".equals(dType)) return feed(null, stringField(delta, "text"));
             if ("thinking_delta".equals(dType)) return feed(stringField(delta, "thinking"), null);
             return null;
@@ -110,6 +181,15 @@ final class StreamLoopGuard {
             JSONObject c = choices.optJSONObject(i);
             JSONObject delta = c == null ? null : c.optJSONObject("delta");
             if (delta == null) continue;
+            JSONArray tools = delta.optJSONArray("tool_calls");
+            for (int j = 0; tools != null && j < tools.length(); j++) {
+                JSONObject tool = tools.optJSONObject(j);
+                JSONObject fn = tool == null ? null : tool.optJSONObject("function");
+                if (fn == null) continue;
+                Trip hit = arguments("chat:" + c.optInt("index", i) + ":" + tool.optInt("index", j),
+                        stringField(fn, "arguments"), true);
+                if (hit != null) return hit;
+            }
             String r = firstNonEmpty(
                     stringField(delta, "reasoning_content"),
                     stringField(delta, "reasoning"),

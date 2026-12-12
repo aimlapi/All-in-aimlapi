@@ -379,6 +379,23 @@ public final class CodexClientCompatibilityHttpTest {
 
     public static void main(String[] args) throws Exception {
         matrix(); invalidBeforeDispatch(); routingAndIsolation(); nativeOverload();
+        for (boolean stream : new boolean[]{false, true}) {
+            try (CodexRequestPolicyOfflineTest.Upstream u = new CodexRequestPolicyOfflineTest.Upstream(false, 200, events(false));
+                 Front front = new Front(CodexRequestPolicyOfflineTest.gateway(u.server.getLocalPort()))) {
+                JSONObject grammar = new JSONObject().put("type","grammar").put("syntax","lark").put("definition","start: NUMBER");
+                JSONArray tools = new JSONArray().put(new JSONObject().put("type","web_search"))
+                        .put(new JSONObject().put("type","custom").put("name","calculator").put("format",grammar));
+                JSONObject request = body("/v1/responses","text",stream,false).put("tools", tools)
+                        .put("tool_choice",new JSONObject().put("type","custom").put("name","calculator"))
+                        .put("reasoning",new JSONObject().put("effort","persistent")).put("service_tier","priority");
+                Reply reply = post(front,"/v1/responses",request);
+                check(reply.status == 200 && u.count.get() == 1,"native tools dispatch once: " + reply.text);
+                check(tools.similar(u.body.getJSONArray("tools")) && u.body.getJSONObject("tool_choice").similar(request.getJSONObject("tool_choice")),
+                        "native grammar and explicit selection survive");
+                check("priority".equals(u.body.optString("service_tier")) && "persistent".equals(u.body.getJSONObject("reasoning").optString("effort")),
+                        "tier and reasoning survive");
+            }
+        }
         System.out.println("CodexClientCompatibilityHttpTest passed: " + requests + " successful real-HTTP requests, " + checks + " checks");
     }
 }

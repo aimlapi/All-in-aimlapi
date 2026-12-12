@@ -42,6 +42,14 @@ public final class CatalogReadIntegrityHttpTest {
         });
         check(attempts.get() == 2 && recovered.equals(Collections.singletonList("gpt-6.3-astra")),
                 "one transient catalog failure recovers with the same subscription");
+        JSONObject capabilities = new JSONObject();
+        CodexAuth.addModelCapabilities(capabilities, CodexAuth.modelMetadata(new JSONObject()
+                .put("context_window",272000).put("max_context_window",872000)
+                .put("default_reasoning_level","low").put("supported_reasoning_levels",new JSONArray()
+                        .put(new JSONObject().put("effort","low")).put(new JSONObject().put("effort","persistent")))));
+        check(capabilities.getInt("context_window")==272000 && capabilities.getInt("max_context_window")==872000
+                && "low".equals(capabilities.optString("default_reasoning_level"))
+                && capabilities.getJSONArray("supported_reasoning_levels").length()==2, "preserve catalog limits and effort options");
         check(codex(401,"{}").isEmpty(), "codex HTTP failure");
         check(codex(200,"{\"models\":[{\"slug\":\"real\"},{\"slug\":\"hidden\",\"visibility\":\"hide\"}]}").equals(Arrays.asList("real")), "codex live");
         CodexAuth.SignInInfo key = new CodexAuth.SignInInfo(); key.authMode="apikey";

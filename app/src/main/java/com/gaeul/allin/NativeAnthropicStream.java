@@ -268,6 +268,10 @@ final class NativeAnthropicStream extends InputStream implements fi.iki.elonen.A
                         && !"signature_delta".equals(kind)) hasToolOrRefusal = true;
                 if (field != null) {
                     String before = string(delta, field);
+                    if ("input_json_delta".equals(kind)) {
+                        StreamLoopGuard.Trip trip = loopGuard.arguments("block:" + obj.optInt("index"), before, true);
+                        if (trip != null) throw new LoopDetectedException(trip.diagnosticMessage());
+                    }
                     if ("text_delta".equals(kind) && !before.isEmpty()) {
                         hasText = true;
                         checkLoop(null, before);
