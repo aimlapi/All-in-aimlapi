@@ -15,7 +15,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Verifies Codex client version upgrade to 0.169.1 (no Codex Desktop toggle)
+ * Verifies Codex client version upgrade to 0.177.1 (no Codex Desktop toggle)
  * and POST /backend-api/codex/responses zstd level-3 / 2 MiB window / no-CRC compression.
  */
 public final class CodexZstdAndVersionHttpTest {
@@ -106,8 +106,8 @@ public final class CodexZstdAndVersionHttpTest {
     }
 
     static void verifyVersionAndPolicyMatrix() throws Exception {
-        check("0.169.1".equals(CodexAuth.CODEX_VERSION), "CODEX_VERSION=" + CodexAuth.CODEX_VERSION);
-        check(CodexAuth.USER_AGENT.startsWith("codex_cli_rs/0.169.1 "), "USER_AGENT=" + CodexAuth.USER_AGENT);
+        check("0.177.1".equals(CodexAuth.CODEX_VERSION), "CODEX_VERSION=" + CodexAuth.CODEX_VERSION);
+        check(CodexAuth.USER_AGENT.startsWith("codex_cli_rs/0.177.1 "), "USER_AGENT=" + CodexAuth.USER_AGENT);
         check("codex_cli_rs".equals(CodexAuth.ORIGINATOR), "ORIGINATOR=" + CodexAuth.ORIGINATOR);
 
         check(CodexZstd.shouldCompress("POST", CodexAuth.CODEX_RESPONSES, "chatgpt", null), "ChatGPT /responses compressed");
@@ -165,7 +165,7 @@ public final class CodexZstdAndVersionHttpTest {
         String sse = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"OK\"}\n\n"
                 + "data: {\"type\":\"response.completed\",\"response\":{\"id\":\"r1\",\"model\":\"m\",\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"role\":\"assistant\",\"content\":[{\"type\":\"output_text\",\"text\":\"OK\"}]}],\"usage\":{\"input_tokens\":1,\"output_tokens\":1}}}\n\n";
 
-        // 1. /v1/chat/completions -> ChatGPT Codex: version 0.169.1 + UA 0.169.1 + Content-Encoding: zstd
+        // 1. /v1/chat/completions -> ChatGPT Codex: version 0.177.1 + UA 0.177.1 + Content-Encoding: zstd
         try (RawUpstream up = new RawUpstream("text/event-stream", sse)) {
             GatewayServer g = gatewayWithAuthMode(up.server.getLocalPort(), "chatgpt");
             JSONObject chat = new JSONObject().put("model", "codex/m").put("stream", false)
@@ -173,15 +173,15 @@ public final class CodexZstdAndVersionHttpTest {
             NanoHTTPD.Response resp = g.serve(ResponsesGatewayOfflineTest.session(chat.toString(), "secret", "/v1/chat/completions"));
             String out = ResponsesGatewayOfflineTest.read(resp.getData());
             check(resp.getStatus().getRequestStatus() == 200, "chat status " + out);
-            check("0.169.1".equals(up.headers.get("version")), "chat version header: " + up.headers);
-            check(up.headers.get("user-agent") != null && up.headers.get("user-agent").contains("codex_cli_rs/0.169.1 "), "chat UA: " + up.headers);
+            check("0.177.1".equals(up.headers.get("version")), "chat version header: " + up.headers);
+            check(up.headers.get("user-agent") != null && up.headers.get("user-agent").contains("codex_cli_rs/0.177.1 "), "chat UA: " + up.headers);
             check("zstd".equals(up.headers.get("content-encoding")), "chat must send Content-Encoding: zstd, got " + up.headers);
             parseZstdFrameWindowAndVerifyNoCrc(up.rawBody);
             JSONObject decoded = new JSONObject(new String(CodexZstd.decompress(up.rawBody, 1024 * 1024), StandardCharsets.UTF_8));
             check("m".equals(decoded.optString("model")), "decoded model mismatch: " + decoded);
         }
 
-        // 2. /backend-api/codex/responses -> ChatGPT Codex: zstd compressed + 0.169.1
+        // 2. /backend-api/codex/responses -> ChatGPT Codex: zstd compressed + 0.177.1
         try (RawUpstream up = new RawUpstream("text/event-stream", sse)) {
             GatewayServer g = gatewayWithAuthMode(up.server.getLocalPort(), "chatgpt");
             JSONObject req = new JSONObject().put("model", "m").put("stream", true).put("store", false)
@@ -189,28 +189,28 @@ public final class CodexZstdAndVersionHttpTest {
             NanoHTTPD.Response resp = g.serve(ResponsesGatewayOfflineTest.session(req.toString(), "secret", "/backend-api/codex/responses"));
             String out = ResponsesGatewayOfflineTest.read(resp.getData());
             check(resp.getStatus().getRequestStatus() == 200, "native responses status " + out);
-            check("0.169.1".equals(up.headers.get("version")), "native version header: " + up.headers);
-            check(up.headers.get("user-agent") != null && up.headers.get("user-agent").contains("codex_cli_rs/0.169.1 "), "native UA: " + up.headers);
+            check("0.177.1".equals(up.headers.get("version")), "native version header: " + up.headers);
+            check(up.headers.get("user-agent") != null && up.headers.get("user-agent").contains("codex_cli_rs/0.177.1 "), "native UA: " + up.headers);
             check("zstd".equals(up.headers.get("content-encoding")), "native /responses must use zstd: " + up.headers);
             parseZstdFrameWindowAndVerifyNoCrc(up.rawBody);
             JSONObject decoded = new JSONObject(new String(CodexZstd.decompress(up.rawBody, 1024 * 1024), StandardCharsets.UTF_8));
             check("m".equals(decoded.optString("model")), "native decoded model: " + decoded);
         }
 
-        // 3. /backend-api/codex/responses/compact -> NEVER zstd compressed, still 0.169.1
+        // 3. /backend-api/codex/responses/compact -> NEVER zstd compressed, still 0.177.1
         try (RawUpstream up = new RawUpstream("application/json", "{\"id\":\"cmp_1\",\"output\":[]}")) {
             GatewayServer g = gatewayWithAuthMode(up.server.getLocalPort(), "chatgpt");
             JSONObject req = new JSONObject().put("model", "m").put("input", new JSONArray().put(new JSONObject().put("role", "user").put("content", "compact me")));
             NanoHTTPD.Response resp = g.serve(ResponsesGatewayOfflineTest.session(req.toString(), "secret", "/backend-api/codex/responses/compact"));
             String out = ResponsesGatewayOfflineTest.read(resp.getData());
             check(resp.getStatus().getRequestStatus() == 200, "compact status " + out);
-            check("0.169.1".equals(up.headers.get("version")), "compact version header: " + up.headers);
+            check("0.177.1".equals(up.headers.get("version")), "compact version header: " + up.headers);
             check(up.headers.get("content-encoding") == null, "compact must NOT send Content-Encoding: " + up.headers);
             JSONObject plain = new JSONObject(new String(up.rawBody, StandardCharsets.UTF_8));
             check("m".equals(plain.optString("model")), "compact plain JSON intact");
         }
 
-        // 4. apikey mode -> NEVER zstd compressed, still 0.169.1
+        // 4. apikey mode -> NEVER zstd compressed, still 0.177.1
         try (RawUpstream up = new RawUpstream("text/event-stream", sse)) {
             GatewayServer g = gatewayWithAuthMode(up.server.getLocalPort(), "apikey");
             JSONObject chat = new JSONObject().put("model", "codex/m").put("stream", false)
@@ -218,13 +218,13 @@ public final class CodexZstdAndVersionHttpTest {
             NanoHTTPD.Response resp = g.serve(ResponsesGatewayOfflineTest.session(chat.toString(), "secret", "/v1/chat/completions"));
             String out = ResponsesGatewayOfflineTest.read(resp.getData());
             check(resp.getStatus().getRequestStatus() == 200, "apikey status " + out);
-            check("0.169.1".equals(up.headers.get("version")), "apikey version header: " + up.headers);
+            check("0.177.1".equals(up.headers.get("version")), "apikey version header: " + up.headers);
             check(up.headers.get("content-encoding") == null, "apikey must NOT send Content-Encoding: " + up.headers);
             JSONObject plain = new JSONObject(new String(up.rawBody, StandardCharsets.UTF_8));
             check("m".equals(plain.optString("model")), "apikey plain JSON intact");
         }
 
-        // 5. CodexAuth.syncModels -> client_version=0.169.1 + version: 0.169.1 + UA 0.169.1
+        // 5. CodexAuth.syncModels -> client_version=0.177.1 + version: 0.177.1 + UA 0.177.1
         try (RawUpstream up = new RawUpstream("application/json", "{\"models\":[{\"slug\":\"gpt-5.6-luna\",\"visibility\":\"list\"}]}")) {
             CodexAuth.SignInInfo info = new CodexAuth.SignInInfo();
             info.accessToken = "tok";
@@ -233,9 +233,9 @@ public final class CodexZstdAndVersionHttpTest {
             List<String> models = CodexAuth.syncModelsStrict(info,
                     u -> NetworkPolicy.openHttp("http://127.0.0.1:" + up.server.getLocalPort() + new java.net.URL(u).getFile()));
             check(models.size() == 1 && "gpt-5.6-luna".equals(models.get(0)), "models=" + models);
-            check(up.requestLine.contains("client_version=0.169.1"), "models query=" + up.requestLine);
-            check("0.169.1".equals(up.headers.get("version")), "models version header=" + up.headers);
-            check(up.headers.get("user-agent") != null && up.headers.get("user-agent").contains("codex_cli_rs/0.169.1 "), "models UA=" + up.headers);
+            check(up.requestLine.contains("client_version=0.177.1"), "models query=" + up.requestLine);
+            check("0.177.1".equals(up.headers.get("version")), "models version header=" + up.headers);
+            check(up.headers.get("user-agent") != null && up.headers.get("user-agent").contains("codex_cli_rs/0.177.1 "), "models UA=" + up.headers);
         }
     }
 

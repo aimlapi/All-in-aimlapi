@@ -11,6 +11,11 @@ import com.gaeul.allin.json.*;
 public final class ZCodeGiftPolicyHttpTest {
     static void check(boolean ok, String why) { if (!ok) throw new AssertionError(why); }
     public static void main(String[] args) throws Exception {
+        for (int refusal : new int[]{403, 404}) {
+            check(ZCodeAuth.copyUnavailable(new ZCodeAuth.ServiceException(refusal, 0, 0)), "copy HTTP refusal");
+            check(ZCodeAuth.copyUnavailable(new ZCodeAuth.ServiceException(200, refusal, 0)), "copy business refusal");
+        }
+        check(!ZCodeAuth.copyUnavailable(new ZCodeAuth.ServiceException(500, 0, 0)), "server failure is not a copy refusal");
         final ServerSocket server = new ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"));
         final AtomicInteger calls=new AtomicInteger(); final String[] mode={"3012"}, received={""}, sid={""}, title={""}, qid={null}; final long[] now={0}; final java.util.List<String> bodies=java.util.Collections.synchronizedList(new java.util.ArrayList<String>()); final java.util.List<Long> times=java.util.Collections.synchronizedList(new java.util.ArrayList<Long>());
         Thread worker=new Thread(new Runnable() { public void run() {

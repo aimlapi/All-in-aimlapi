@@ -22,14 +22,26 @@ public final class CatalogReadIntegrityHttpTest {
         List<String> requests = new ArrayList<>();
         Fake connection = new Fake(code, body);
         List<String> models = CodexAuth.syncModelsStrict(info, url -> { requests.add(url); return connection; });
-        check(requests.size() == 1 && requests.get(0).endsWith("/models?client_version=0.169.1"), "catalog advertises current compatible version");
-        check(connection.getRequestProperty("User-Agent").contains("/0.169.1 "), "catalog version and user agent agree");
+        check(requests.size() == 1 && requests.get(0).endsWith("/models?client_version=0.177.1"), "catalog advertises current compatible version");
+        check(connection.getRequestProperty("User-Agent").contains("/0.177.1 "), "catalog version and user agent agree");
         return models;
     }
     static Object json(String text) throws Exception { return new JSONTokener(text).nextValue(); }
     public static void main(String[] args) throws Exception {
         for (String body : new String[]{"{}", "not-json", "{\"models\":[]}", "{\"models\":[{\"slug\":\"valid\"},{}]}"})
             check(codex(200, body).isEmpty(), "codex rejects malformed/empty");
+        check(codex(200,"{\"models\":[{\"slug\":\"gpt-6.3-astra\",\"visibility\":\"list\"}]}")
+                .equals(Collections.singletonList("gpt-6.3-astra")), "Astra comes from the live catalog");
+        CodexAuth.SignInInfo subscription = new CodexAuth.SignInInfo();
+        subscription.authMode = "chatgpt";
+        subscription.accessToken = "fixture";
+        java.util.concurrent.atomic.AtomicInteger attempts = new java.util.concurrent.atomic.AtomicInteger();
+        List<String> recovered = CodexAuth.syncModelsStrict(subscription, url -> {
+            if (attempts.incrementAndGet() == 1) return new Fake(502, "{}");
+            return new Fake(200, "{\"models\":[{\"slug\":\"gpt-6.3-astra\"}]}");
+        });
+        check(attempts.get() == 2 && recovered.equals(Collections.singletonList("gpt-6.3-astra")),
+                "one transient catalog failure recovers with the same subscription");
         check(codex(401,"{}").isEmpty(), "codex HTTP failure");
         check(codex(200,"{\"models\":[{\"slug\":\"real\"},{\"slug\":\"hidden\",\"visibility\":\"hide\"}]}").equals(Arrays.asList("real")), "codex live");
         CodexAuth.SignInInfo key = new CodexAuth.SignInInfo(); key.authMode="apikey";

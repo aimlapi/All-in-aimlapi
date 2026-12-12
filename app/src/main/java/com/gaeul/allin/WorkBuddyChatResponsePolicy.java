@@ -32,7 +32,7 @@ public final class WorkBuddyChatResponsePolicy {
 
     static java.io.InputStream restoreStream(WorkBuddyChatPolicy.Prepared prepared, java.io.InputStream source,
             java.util.function.Consumer<String> observer) {
-        if (prepared == null || (prepared.upstreamToClientNames().isEmpty() && observer==null)) return source;
+        if (prepared == null || (!prepared.hasTools() && prepared.upstreamToClientNames().isEmpty() && observer==null)) return source;
         return new java.io.InputStream() {
             final java.io.Reader reader = new java.io.InputStreamReader(source, java.nio.charset.StandardCharsets.UTF_8);
             final WorkBuddyChatPolicy.SseRestorer restorer = prepared.newSseRestorer(observer);

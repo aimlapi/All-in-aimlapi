@@ -328,7 +328,7 @@ public class QoderProtocolOfflineTest {
         check(!apply(request().put("tool_choice","none")).has("tools"),"none still suppresses the tool declarations");
 
         // 0.2.94 mobile-gateway upgrades: COSY_VERSION (App 0.6.6) + APP_CHAT + CLI system prompt sanitization + Kimi callText
-        check("1.1.102-hotfix.6".equals(QoderAuth.COSY_VERSION), "COSY_VERSION updated to 1.1.102-hotfix.6");
+        check("1.1.107-hotfix.5".equals(QoderAuth.COSY_VERSION), "COSY_VERSION updated to 1.1.107-hotfix.5");
         JSONObject cliBody = QoderAuth.buildChatBody(
                 new QoderAuth.SignIn(),
                 new JSONArray()

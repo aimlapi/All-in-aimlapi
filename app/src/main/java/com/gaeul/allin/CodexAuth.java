@@ -43,7 +43,7 @@ import java.util.TimeZone;
  * 4. 额度与限额查询：
  *    - https://chatgpt.com/backend-api/wham/usage 获取 Primary/Secondary RateLimit 与 Credits 余额
  * 5. 模型同步：
- *    - https://chatgpt.com/backend-api/codex/models?client_version=0.169.1
+ *    - https://chatgpt.com/backend-api/codex/models?client_version=0.177.1
  * 6. 原生 Responses 与 OpenAI Chat 协议双向桥接：
  *    - 原生 Responses API 转发（POST /backend-api/codex/responses）
  *    - Chat Completions (/v1/chat/completions) 转 Codex Responses 并将 SSE 转回 chat.completion.chunk
@@ -63,9 +63,9 @@ public class CodexAuth {
     public static final String CODEX_MODELS = "https://chatgpt.com/backend-api/codex/models";
     public static final String WHAM_USAGE = "https://chatgpt.com/backend-api/wham/usage";
 
-    public static final String CODEX_VERSION = "0.169.1";
+    public static final String CODEX_VERSION = "0.177.1";
     public static final String ORIGINATOR = "codex_cli_rs";
-    public static final String USER_AGENT = "codex_cli_rs/0.169.1 (Linux; aarch64) xterm-256color";
+    public static final String USER_AGENT = "codex_cli_rs/" + CODEX_VERSION + " (Linux; aarch64) xterm-256color";
 
     // 默认内置模型
     public static final String[] DEFAULT_MODELS = new String[]{
@@ -868,7 +868,6 @@ public class CodexAuth {
         List<String> list = new ArrayList<>();
         if (info == null || "apikey".equals(info.authMode)) return list;
 
-        HttpURLConnection conn = null;
         try {
             if (!info.refreshToken.isEmpty() && (info.accessToken.isEmpty()
                     || (info.expiresAt > 0 && info.expiresAt - System.currentTimeMillis() < 5 * 60 * 1000L))) {
@@ -879,8 +878,29 @@ public class CodexAuth {
             }
 
             if (info.accessToken.isEmpty()) return list;
+            // Retry only the idempotent catalog GET. A credential exchange must never be replayed.
+            long started = System.nanoTime();
+            try {
+                return readCatalog(info, factory, true);
+            } catch (IOException transientFailure) {
+                if (Thread.currentThread().isInterrupted() || System.nanoTime() - started >= 5_000_000_000L
+                        || transientFailure instanceof java.net.ProtocolException
+                        || transientFailure instanceof javax.net.ssl.SSLHandshakeException) return list;
+                return readCatalog(info, factory, false);
+            }
+        } catch (RefreshCommitFailure failure) { throw failure; }
+        catch (Exception ignored) { return list; }
+    }
+
+    private static List<String> readCatalog(SignInInfo info, CatalogConnectionFactory factory,
+                                             boolean canRetry) throws Exception {
+        List<String> list = new ArrayList<>();
+        HttpURLConnection conn = null;
+        try {
             String urlStr = CODEX_MODELS + "?client_version=" + URLEncoder.encode(CODEX_VERSION, "UTF-8");
             conn = factory.open(urlStr);
+            conn.setUseCaches(false);
+            conn.setRequestProperty("Cache-Control", "no-cache");
             conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(10000);
@@ -895,6 +915,8 @@ public class CodexAuth {
             conn.setRequestProperty("Accept", "application/json");
 
             int code = conn.getResponseCode();
+            if (canRetry && (code == 502 || code == 503 || code == 504)
+                    && conn.getHeaderField("Retry-After") == null) throw new IOException("Temporary catalog failure");
             if (code == 200) {
                 JSONObject root = new JSONObject(BoundedResponse.readUtf8(conn.getInputStream(), BoundedResponse.MAX_BYTES, 10000));
                 JSONArray arr = root.optJSONArray("models");
@@ -912,13 +934,9 @@ public class CodexAuth {
                     }
                 }
             }
-        } catch (RefreshCommitFailure failure) { throw failure; }
-        catch (Throwable ignored) {
-            return new ArrayList<String>();
         } finally {
             if (conn != null) conn.disconnect();
         }
-
         return list;
     }
 

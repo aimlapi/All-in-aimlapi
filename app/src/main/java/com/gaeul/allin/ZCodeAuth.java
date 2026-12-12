@@ -1437,7 +1437,7 @@ public class ZCodeAuth {
                 copied = call("GET", keys + "/copy/" + URLEncoder.encode(id, "UTF-8"),
                         auth, null, null, 20000);
             } catch (ServiceException se) {
-                if (se.status == 403) {
+                if (copyUnavailable(se)) {
                     throw new CopyRefusedException(id, name + " API key: " + se.getMessage());
                 }
                 throw new Exception(name + " API key: " + se.getMessage());
@@ -1448,6 +1448,12 @@ public class ZCodeAuth {
         }
         if (id.isEmpty() || secret.isEmpty()) throw new Exception(name + " 没有给出可用的 API Key");
         return id + "." + secret;
+    }
+
+    static boolean copyUnavailable(ServiceException failure) {
+        return failure.status == 403 || failure.status == 404
+                || (failure.status >= 200 && failure.status < 300
+                    && (failure.businessCode == 403 || failure.businessCode == 404));
     }
 
     /** A failed list request must never look like an empty project key list. */

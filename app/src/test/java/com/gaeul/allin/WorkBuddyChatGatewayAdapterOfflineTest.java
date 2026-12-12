@@ -30,6 +30,24 @@ public final class WorkBuddyChatGatewayAdapterOfflineTest {
         java.io.ByteArrayOutputStream restoredBytes=new java.io.ByteArrayOutputStream();
         try(java.io.InputStream restoredStream=WorkBuddyChatResponsePolicy.restoreStream(prepared,oneByte)){byte[] b=new byte[3];int n;while((n=restoredStream.read(b))!=-1)restoredBytes.write(b,0,n);}
         String restoredText=restoredBytes.toString("UTF-8");check(restoredText.contains("server:read")&&restoredText.contains("文档")&&restoredText.contains("[DONE]"),"one-byte UTF-8 and CRLF incremental stream restored");
+        String prefix = "data: {\"choices\":[{\"delta\":{\"content\":\"";
+        String suffix = "\"}}]}\n\n";
+        String terminal = "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n";
+        String residue = prefix + "</｜｜DS" + suffix + prefix + "ML｜｜ invoke>\\n</｜DSML｜ calls>" + suffix;
+        WorkBuddyChatPolicy.SseRestorer guard = prepared.newSseRestorer(null);
+        check(guard.feed(residue, false).isEmpty(), "hold only possible split closing tags");
+        check(guard.feed(terminal, true).contains("upstream_error"), "closing tags alone cannot end as success");
+        String prose = prefix + "Example: </｜DSML｜ calls>" + suffix + terminal;
+        check(prepared.newSseRestorer(null).feed(prose,true).equals(prose), "quoted DSML prose unchanged");
+        JSONObject simple = new JSONObject(request.toString());
+        simple.getJSONArray("tools").getJSONObject(0).getJSONObject("function").put("name", "simple");
+        WorkBuddyChatPolicy.SseRestorer passthrough = WorkBuddyChatGatewayAdapter
+                .prepare("workbuddy", simple, catalog, "m").newSseRestorer(null);
+        String first = prefix + "ordinary" + suffix;
+        String next = prefix + "continuation" + suffix;
+        String output = passthrough.feed(first + next.substring(0, 14), false)
+                + passthrough.feed(next.substring(14) + terminal, true);
+        check(output.equals(first + next + terminal), "pending partial frame survives the transition to passthrough");
         WorkBuddyChatGatewayHttpTest.main(args);
         System.out.println("WorkBuddyChatGatewayAdapterOfflineTest OK");
     }

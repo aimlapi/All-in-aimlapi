@@ -70,7 +70,7 @@ public class QoderAuth {
     // 必须与 Qoder 桌面端（0.6.6，2026-12-08 发布）内置 worker runtime 实际版本一致：
     // 信封同时声明 Cosy-ClientType: 10（桌面端），旧版 1.1.96-hotfix.8 / 1.1.69 会导致 Qoder CN 反复 10605 死排队（plugins#1560, #2186）。
     // 插件取值见 @magpie-community/opencode-qoder-auth (0.2.93 / 0.2.94) 的 COSY_VERSION。
-    public static final String COSY_VERSION = "1.1.102-hotfix.6";
+    public static final String COSY_VERSION = "1.1.107-hotfix.5";
     public static final String QODER_SYS =
             "You are a Qoder agent. Use the instructions below and the tools available to you to assist the user.";
 

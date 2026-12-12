@@ -41,6 +41,10 @@ public final class WorkBuddyChatPolicy {
             this.upstreamToClient=Collections.unmodifiableMap(new LinkedHashMap<>(upstreamToClient));
             this.clientToUpstream=Collections.unmodifiableMap(new LinkedHashMap<>(clientToUpstream));
         }
+        boolean hasTools() {
+            JSONArray tools = body.optJSONArray("tools");
+            return tools != null && tools.length() > 0;
+        }
         public JSONObject body() { return new JSONObject(body.toString()); }
         public Map<String,String> upstreamToClientNames() { return upstreamToClient; }
         public Map<String,String> clientToUpstreamNames() { return clientToUpstream; }
@@ -55,7 +59,7 @@ public final class WorkBuddyChatPolicy {
             return new SseRestorer(upstreamToClient).feed(response,true);
         }
         public SseRestorer newSseRestorer() { return new SseRestorer(upstreamToClient); }
-        SseRestorer newSseRestorer(java.util.function.Consumer<String> observer) {return new SseRestorer(upstreamToClient,observer);}
+        SseRestorer newSseRestorer(java.util.function.Consumer<String> observer) {return new SseRestorer(upstreamToClient,observer,hasTools());}
         public String restoreResponse(String contentType,String response) {
             String type=contentType==null?"":contentType.toLowerCase(Locale.ROOT);
             if(type.contains("text/event-stream"))return restoreSseResponse(response);
@@ -70,17 +74,74 @@ public final class WorkBuddyChatPolicy {
         private final StringBuilder pending=new StringBuilder();
         private boolean finished;
         private final java.util.function.Consumer<String> observer;
-        private SseRestorer(Map<String,String> names){this(names,null);}
-        private SseRestorer(Map<String,String> names,java.util.function.Consumer<String> observer){this.names=names;this.observer=observer;}
+        private SseRestorer(Map<String,String> names){this(names,null,false);}
+        private boolean checkResidue;
+        private final StringBuilder held = new StringBuilder();
+        private final StringBuilder possibleTags = new StringBuilder();
+        private static final java.util.regex.Pattern CLOSE = java.util.regex.Pattern.compile(
+                "\\s*<\\s*/\\s*[|｜][\\s|｜]*+DSML[\\s|｜]*+[A-Za-z_]+\\s*>");
+        private SseRestorer(Map<String,String> names, java.util.function.Consumer<String> observer, boolean tools) {
+            this.names = names;
+            this.observer = observer;
+            this.checkResidue = tools;
+        }
+
+        private String release(String event) {
+            checkResidue = false;
+            String result = held.length() == 0 ? event : held.toString() + event;
+            held.setLength(0);
+            return result;
+        }
+
+        // Only delay the beginning of a tool-enabled reply while it could consist entirely
+        // of closing tags. Pass prose, real tool calls and multi-choice replies through.
+        private String filter(String event) {
+            if (!checkResidue) return event;
+            String text = event.trim();
+            if (!text.startsWith("data:") || text.indexOf('\n') >= 0) return release(event);
+            JSONObject chunk;
+            try { chunk = new JSONObject(text.substring(5).trim()); }
+            catch (RuntimeException invalid) { return release(event); }
+            JSONArray choices = chunk.optJSONArray("choices");
+            if (choices == null || choices.length() != 1) return release(event);
+            JSONObject choice = choices.optJSONObject(0);
+            JSONObject delta = choice == null ? null : choice.optJSONObject("delta");
+            if (delta == null || delta.has("function_call") || delta.has("refusal")) return release(event);
+            JSONArray calls = delta.optJSONArray("tool_calls");
+            if (calls != null && calls.length() > 0) return release(event);
+            String content = delta.optString("content", "");
+            if (possibleTags.length() == 0 && content.trim().isEmpty() && choice.isNull("finish_reason")) return event;
+            if (held.length() + event.length() > 32768 || possibleTags.length() + content.length() > 2048)
+                return release(event);
+            possibleTags.append(content);
+            java.util.regex.Matcher matcher = CLOSE.matcher(possibleTags);
+            int cursor = 0;
+            while (cursor < possibleTags.length() && matcher.region(cursor, possibleTags.length()).lookingAt())
+                cursor = matcher.end();
+            if (!choice.isNull("finish_reason")) {
+                if ("stop".equals(choice.optString("finish_reason")) && cursor > 0
+                        && possibleTags.substring(cursor).trim().isEmpty()) {
+                    held.setLength(0);
+                    checkResidue = false;
+                    JSONObject error = new JSONObject().put("type", "upstream_error")
+                            .put("message", "WorkBuddy tool call was cut short: only closing DSML tags received");
+                    return "data: " + new JSONObject().put("error", error) + "\n\n";
+                }
+                return release(event);
+            }
+            if (cursor < possibleTags.length() && !matcher.hitEnd()) return release(event);
+            held.append(event);
+            return "";
+        }
         public synchronized String feed(String chunk,boolean endOfInput) {
             if(finished)throw new IllegalStateException("SSE restorer is already finished");
-            if(names.isEmpty() && observer==null) { if(endOfInput)finished=true; return chunk==null?"":chunk; }
+            if(!checkResidue && pending.length()==0 && names.isEmpty() && observer==null) { if(endOfInput)finished=true; return chunk==null?"":chunk; }
             if(chunk!=null)pending.append(chunk);
             StringBuilder ready=new StringBuilder(); int consumed=0;
-            while(true){int end=eventEnd(pending,consumed);if(end<0)break;ready.append(restoreSseEvent(pending.substring(consumed,end),names,observer));consumed=end;}
+            while(true){int end=eventEnd(pending,consumed);if(end<0)break;ready.append(filter(restoreSseEvent(pending.substring(consumed,end),names,observer)));consumed=end;}
             if(consumed>0)pending.delete(0,consumed);
             if(pending.length()>MAX_SSE_EVENT_CHARS)throw new IllegalArgumentException("WorkBuddy SSE event exceeds compatibility limit");
-            if(endOfInput){if(pending.length()>0)ready.append(restoreSseEvent(pending.toString(),names,null));pending.setLength(0);finished=true;}
+            if(endOfInput){ready.append(held);held.setLength(0);if(pending.length()>0)ready.append(restoreSseEvent(pending.toString(),names,null));pending.setLength(0);finished=true;}
             return ready.toString();
         }
     }

@@ -24113,10 +24113,55 @@ public class GatewayServer extends NanoHTTPD {
         } catch(Exception e) { traeRelease(call,req,true); throw e; }
         catch(Error e) { traeRelease(call,req,true); throw e; }
     }
+    static final class TraeRateHistory {
+        private static final long LONG_LIMIT = 30 * 60_000L;
+        private long previousAsk = -1;
+        private long firstRefusal = -1;
+        private boolean afterIdle;
+
+        synchronized void asked(long now) {
+            afterIdle = previousAsk >= 0 && now - previousAsk >= LONG_LIMIT;
+            previousAsk = now;
+        }
+
+        synchronized int refused(long now) {
+            if (firstRefusal < 0) firstRefusal = afterIdle ? now - LONG_LIMIT : now;
+            return now - firstRefusal >= LONG_LIMIT ? 1800 : 60;
+        }
+
+        synchronized void answered() {
+            firstRefusal = -1;
+            afterIdle = false;
+        }
+    }
+
+    private Map<String, TraeRateHistory> traeRateHistories;
+
+    private synchronized TraeRateHistory traeRateHistory(String account) {
+        if (traeRateHistories == null) {
+            traeRateHistories = new java.util.LinkedHashMap<String, TraeRateHistory>(128, .75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, TraeRateHistory> eldest) {
+                    return size() > 1024;
+                }
+            };
+        }
+        TraeRateHistory history = traeRateHistories.get(account);
+        if (history == null) {
+            history = new TraeRateHistory();
+            traeRateHistories.put(account, history);
+        }
+        return history;
+    }
+
     private void markTraeRateLimit(Attempt attempt, String account, String code) {
         if (attempt.status != 429 || account.isEmpty() || !"4011".equals(code)) return;
-        traeRateUntil().put(account, System.currentTimeMillis() + 60_000L);
-        attempt.retryAfter = "60";
+        long now = System.currentTimeMillis();
+        int seconds = traeRateHistory(account).refused(now);
+        traeRateUntil().put(account, now + seconds * 1000L);
+        attempt.retryAfter = Integer.toString(seconds);
+        if (seconds == 1800) {
+            attempt.body = "Trae 账号持续受限，建议 30 分钟后再试，重新登录通常无效（code 4011）";
+        }
     }
 
     private Response traeErrorResponse(Attempt out, JSONArray rejections) {
@@ -24162,6 +24207,7 @@ public class GatewayServer extends NanoHTTPD {
                 // A cancelled or expired request sends no further candidate.
                 if(i>0) req.check();
                 final JSONObject activeTraeAccount=account;
+                if (i == 0) traeRateHistory(selectedAccount).asked(System.currentTimeMillis());
                 call=traeSend(target,payload,activeTraeAccount,meta,sid,levels,function,requested,req,out,
                         format==null?null:format.output(mask,middleware),settlement==null?null:
                             usage->settlement.finish(usage,()->TraeAuth.sessionSettlement(activeTraeAccount,sid,req,stream?400:1000)));
@@ -24212,6 +24258,7 @@ public class GatewayServer extends NanoHTTPD {
                     if(out.retryAfter!=null)out.response.addHeader("Retry-After",out.retryAfter);
                     return out;
                 }
+                traeRateHistory(selectedAccount).answered();
                 call.usage.serve();
                 traeServedFunction().put(account.optString("id"),function);
                 // Trae reasoning cannot be signed as native Anthropic thinking. Never emit
