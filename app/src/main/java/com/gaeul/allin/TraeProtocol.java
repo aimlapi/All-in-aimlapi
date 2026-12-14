@@ -96,14 +96,22 @@ public final class TraeProtocol {
     private static void fields(JSONObject o,String... allowed) throws IOException {try{ImageContent.keys(o,allowed);}catch(IllegalArgumentException ex){throw bad("unsupported object field");}}
     private static void functionType(JSONObject o,boolean required) throws IOException {Object t=o.opt("type");if((required&&t==null)||(t!=null&&(!(t instanceof String)||!"function".equals(t))))throw bad("invalid function type");}
     private static void validateTool(JSONObject tool) throws Exception {fields(tool,"type","function");functionType(tool,false);JSONObject f=tool.optJSONObject("function");if(f==null)throw bad("missing tool function");fields(f,"name","description","parameters","strict");if(f.has("strict")&&!Boolean.FALSE.equals(f.opt("strict")))throw bad("unsupported tool strict");required(f,"name");if(f.has("description")&&!(f.opt("description") instanceof String))throw bad("invalid tool description");Object schema=f.opt("parameters");if(schema!=null&&!(schema instanceof JSONObject)&&!(schema instanceof String))throw bad("invalid tool parameters");}
-    private static JSONArray parts(Object content,boolean sees,JSONArray images) throws Exception {
+    private static JSONArray parts(Object content,boolean sees,JSONArray images,int messageIndex,Set<String> warnings) throws Exception {
         JSONArray out=new JSONArray(); if(content==null||content==JSONObject.NULL)return out;
         if(content instanceof String){out.put(new JSONObject().put("type","text").put("text",content));return out;}
         if(!(content instanceof JSONArray))throw bad("unsupported message content"); JSONArray a=(JSONArray)content;
         for(int i=0;i<a.length();i++){Object v=a.get(i);if(!(v instanceof JSONObject))throw bad("unsupported content part");JSONObject p=(JSONObject)v;String t=p.optString("type");
-            if(t.equals("text")||t.equals("input_text")){try{ImageContent.keys(p,"type","text");}catch(IllegalArgumentException ex){throw bad("unsupported text field");}Object text=p.opt("text");if(!(text instanceof String))throw bad("invalid text part");out.put(new JSONObject().put("type","text").put("text",text));}
-            else if(t.equals("image_url")||t.equals("input_image")){Object im=p.opt("image_url");try { ImageContent.keys(p,"type","image_url","url"); if(im instanceof JSONObject) ImageContent.keys((JSONObject)im,"url","detail"); } catch(IllegalArgumentException ex){throw bad("invalid image fields");}if(!sees){out.put(new JSONObject().put("type","text").put("text",IMAGE_PLACEHOLDER));continue;}String url=im instanceof JSONObject?((JSONObject)im).optString("url"):im instanceof String?(String)im:p.optString("url");if(url.isEmpty())throw bad("missing image URL");try { ImageContent.validateUrl(url); } catch(IllegalArgumentException ex){throw bad("invalid image URL");}JSONObject ip=new JSONObject().put("type","image_url").put("image_url",new JSONObject().put("url",url));/* Trae takes the url only; the plugin drops detail and any other field the part carried. */if(images!=null)images.put(ip);else out.put(ip);}
-            else throw bad("unsupported multimodal part: "+t);
+            if (t.equals("text") || t.equals("input_text")) {
+                noteExtensions(p, warnings, "text", "type", "text");
+                Object text = p.opt("text");
+                if (!(text instanceof String)) throw bad("invalid text part at messages[" + messageIndex + "].content[" + i + "]");
+                out.put(new JSONObject().put("type","text").put("text",text));
+            } else if (t.equals("image_url") || t.equals("input_image")) {
+                Object im = p.opt("image_url");
+                noteExtensions(p, warnings, "image", "type", "image_url", "url");
+                if (im instanceof JSONObject) noteExtensions((JSONObject)im, warnings, "image", "url", "detail");
+                if(!sees){out.put(new JSONObject().put("type","text").put("text",IMAGE_PLACEHOLDER));continue;}String url=im instanceof JSONObject?((JSONObject)im).optString("url"):im instanceof String?(String)im:p.optString("url");if(url.isEmpty())throw bad("missing image URL");try { ImageContent.validateUrl(url); } catch(IllegalArgumentException ex){throw bad("invalid image URL");}JSONObject ip=new JSONObject().put("type","image_url").put("image_url",new JSONObject().put("url",url));/* Trae takes the url only; the plugin drops detail and any other field the part carried. */if(images!=null)images.put(ip);else out.put(ip);}
+            else throw bad("unsupported multimodal part at messages[" + messageIndex + "].content[" + i + "]");
         }return out;
     }
     /** The text parts of a built content array, for the text form of a tool result. */
@@ -117,24 +125,30 @@ public final class TraeProtocol {
     }
     private static void flush(JSONArray out,JSONArray images) throws Exception {if(images.length()>0){JSONArray c=new JSONArray();for(int i=0;i<images.length();i++)c.put(images.get(i));out.put(new JSONObject().put("role","user").put("content",c));while(images.length()>0)images.remove(0);}}
     public static JSONObject request(JSONObject openai,String function,String modelName,int maxOutput,String session,boolean sees,JSONArray levels) throws Exception {
-        return requestInternal(openai,function,modelName,maxOutput,session,sees,levels,"",0,false);
+        return request(openai,function,modelName,maxOutput,session,sees,levels,"",0,false);
     }
     /** Gateway-facing contract: pass modelMeta.base, contextWindow and maxMode explicitly. */
     public static JSONObject request(JSONObject openai,String function,String modelName,int maxOutput,String session,boolean sees,JSONArray levels,String baseModel,int maxWindow,boolean maxMode) throws Exception {
-        return requestInternal(openai,function,modelName,maxOutput,session,sees,levels,baseModel,maxWindow,maxMode);
+        return requestInternal(openai,function,modelName,maxOutput,session,sees,levels,baseModel,maxWindow,maxMode,new LinkedHashSet<>());
     }
-    private static final Set<String> MESSAGE_FIELDS = new HashSet<>(Arrays.asList(
-            "role","content","tool_calls","tool_call_id","reasoning_content","reasoning",
-            "name","metadata","refusal","annotations"));
-
-    private static void validateHistory(JSONObject message, String role, int index) throws IOException {
-        for (Iterator<String> keys = message.keys(); keys.hasNext();) {
-            String key = keys.next();
-            if (!MESSAGE_FIELDS.contains(key)) {
-                String field = key.matches("[A-Za-z_][A-Za-z0-9_]{0,39}") ? key : "<unknown>";
-                throw bad("unsupported message field at messages[" + index + "]." + field);
+    // The wire objects below are rebuilt from validated fields. Never mutate shared input
+    // or expose arbitrary client keys and values in response headers.
+    private static void noteExtensions(JSONObject object, Set<String> warnings, String layer, String... fields) {
+        List<String> allowed = Arrays.asList(fields);
+        for (Iterator<String> keys = object.keys(); keys.hasNext();) {
+            if (!allowed.contains(keys.next())) {
+                warnings.add("trae-" + layer + "-extensions-ignored");
+                return;
             }
         }
+    }
+
+    private static void validateHistory(JSONObject message, String role, int index, Set<String> warnings) throws IOException {
+        if (!message.isNull("function_call") || !message.isNull("audio")) {
+            throw bad("unsupported message content at messages[" + index + "]");
+        }
+        noteExtensions(message, warnings, "message", "role","content","tool_calls","tool_call_id",
+                "reasoning_content","reasoning","name","metadata","refusal","annotations");
         // Trae history contains visible content and calls only. Never copy private reasoning to content.
         for (String key : new String[]{"reasoning_content", "reasoning"}) {
             if (message.has(key) && (!"assistant".equals(role)
@@ -148,7 +162,7 @@ public final class TraeProtocol {
         }
     }
 
-    private static JSONObject requestInternal(JSONObject openai,String function,String modelName,int maxOutput,String session,boolean sees,JSONArray levels,String baseModel,int maxWindow,boolean maxMode) throws Exception {
+    static JSONObject requestInternal(JSONObject openai,String function,String modelName,int maxOutput,String session,boolean sees,JSONArray levels,String baseModel,int maxWindow,boolean maxMode,Set<String> warnings) throws Exception {
         if(openai==null)throw bad("missing request");
         // Constructed wire body never copies extension fields. Reject known controls
         // whose semantics cannot be represented; optional sampling hints use model defaults.
@@ -191,7 +205,7 @@ public final class TraeProtocol {
         for(int i=0;i<msgs.length();i++){
             JSONObject m=msgs.getJSONObject(i);
             String role=required(m,"role");
-            validateHistory(m,role,i);
+            validateHistory(m,role,i,warnings);
             if(m.has("refusal")&&(!role.equals("assistant")||(m.opt("refusal")!=JSONObject.NULL&&(!(m.opt("refusal") instanceof String)||!((String)m.opt("refusal")).isEmpty()))))throw bad("unsupported message field");
             if(m.has("annotations")&&(!role.equals("assistant")||(m.opt("annotations")!=JSONObject.NULL&&(!(m.opt("annotations") instanceof JSONArray)||((JSONArray)m.opt("annotations")).length()>0))))throw bad("unsupported message field");
             if(role.equals("developer"))role="system";
@@ -200,7 +214,7 @@ public final class TraeProtocol {
                 if(!outstanding.isEmpty()&&!(role.equals("assistant")&&out.length()>0&&out.getJSONObject(out.length()-1).optString("role").equals("assistant")))throw bad("incomplete tool results");
                 flush(out,pending);
             }
-            JSONArray content=parts(m.opt("content"),sees,role.equals("tool")&&nativeTools?pending:null);
+            JSONArray content=parts(m.opt("content"),sees,role.equals("tool")&&nativeTools?pending:null,i,warnings);
             JSONObject n=new JSONObject().put("role",role).put("content",content);
             if(m.has("name")&&m.opt("name")!=JSONObject.NULL&&!(m.opt("name") instanceof String))throw bad("invalid tool message name");
             if(role.equals("tool")){
@@ -228,10 +242,11 @@ public final class TraeProtocol {
                 for(int k=0;k<tc.length();k++){
                     JSONObject c=tc.getJSONObject(k),f=c.optJSONObject("function");
                     if(f==null)throw bad("missing call function");
-                    fields(c,"id","type","function","index");
+                    noteExtensions(c, warnings, "tool", "id","type","function","index");
                     if(c.has("index")&&c.opt("index")!=JSONObject.NULL){Object ix=c.opt("index");if(!(ix instanceof Number)||!Double.isFinite(((Number)ix).doubleValue())||((Number)ix).doubleValue()!=Math.rint(((Number)ix).doubleValue())||((Number)ix).doubleValue()<0)throw bad("invalid tool index");}
                     functionType(c,true);
-                    fields(f,"name","arguments");
+                    if (f.has("strict") && !Boolean.FALSE.equals(f.opt("strict"))) throw bad("unsupported tool strict");
+                    noteExtensions(f, warnings, "function", "name","arguments");
                     String id=required(c,"id"),name=required(f,"name");
                     Object rawArgs=f.opt("arguments");
                     if(!(rawArgs instanceof String))throw bad("missing arguments");

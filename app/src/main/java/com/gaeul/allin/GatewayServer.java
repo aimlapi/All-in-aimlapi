@@ -24044,6 +24044,17 @@ public class GatewayServer extends NanoHTTPD {
     }
     /** One candidate function's attempt: a primed stream, or the reason it must not be handed off. */
     private static final class TraeCall {
+        final Set<String> warnings = new java.util.LinkedHashSet<>();
+
+        void addWarnings(Response response) {
+            if (warnings.isEmpty()) return;
+            StringBuilder value = new StringBuilder();
+            for (String warning : warnings) {
+                if (value.length() > 0) value.append(", ");
+                value.append(warning);
+            }
+            response.addHeader("X-AllIn-Compatibility-Warning", value.toString());
+        }
         HttpURLConnection conn; OutboundLimiter.Ticket ticket; TraeStream stream; TraeUsage usage;
         int status, upstreamHttp; String code, body, plan; boolean retry; TraeProtocol.UpstreamError error;
     }
@@ -24069,9 +24080,9 @@ public class GatewayServer extends NanoHTTPD {
             boolean useCatalogDetail = maxMode || function.equals(meta.optString("function"));
             String modelName = useCatalogDetail ? meta.optString("modelName") : "";
             int catalogOutputLimit = useCatalogDetail ? meta.optInt("maxOutput", 0) : 0;
-            JSONObject body = TraeProtocol.request(payload, function, modelName, catalogOutputLimit, sid,
+            JSONObject body = TraeProtocol.requestInternal(payload, function, modelName, catalogOutputLimit, sid,
                     meta.optBoolean("multimodal", false), levels, meta.optString("base", ""),
-                    meta.optInt("contextWindow", 0), maxMode);
+                    meta.optInt("contextWindow", 0), maxMode, call.warnings);
             // Protocol validation is complete before admission, connection, or any upstream bytes.
             call.ticket=admitOutbound(target,req);
             JSONObject now=traeControl().lease(account.optString("id"),req);
@@ -24285,6 +24296,7 @@ public class GatewayServer extends NanoHTTPD {
                     Runnable release=()->{held.close();if(req!=null)req.detach(connection);connection.disconnect();if(ownsContext)req.close();};
                     if(req!=null)req.onClose(release);
                     response.setData(new OutboundStream(response.getData(),release,req));
+                    call.addWarnings(response);
                     response.addHeader("X-Magpie-Served-By",out.modelRef);out.response=response;handoff=true;out.ok=true;out.status=200;return out;
                 }
                 JSONObject result=call.stream.aggregate();
@@ -24298,6 +24310,7 @@ public class GatewayServer extends NanoHTTPD {
                 out.affinitySemanticComplete=affinitySemanticComplete(modified.toString(),"openai");
                 out.response=newFixedLengthResponse(Status.OK,"application/json; charset=UTF-8",toAnthropicBodyIfNeeded(modified.toString(),requested,false));
                 addCorsHeaders(out.response);applyGuardHeaders(out.response,guard);out.response.addHeader("X-Magpie-Served-By",out.modelRef);
+                call.addWarnings(out.response);
                 out.ok=true;out.status=200;return out;
             }
             throw new IOException("no Trae function candidate");

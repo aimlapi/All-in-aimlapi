@@ -47,12 +47,27 @@ public class TraeProtocolOfflineTest {
    TraeProtocol.request(t,"chat","m",100,"s",true,null);
    history.remove("reasoning");
    history.put("phase","private-value");
-   try {
-    TraeProtocol.request(t,"chat","m",100,"s",true,null);
-    throw new AssertionError("unknown extension accepted");
-   } catch(java.io.IOException expected) {
-    check(expected.getMessage().contains("messages[1].phase")&&!expected.getMessage().contains("private-value"));
-   }
+   JSONObject enriched = new JSONObject(t.toString());
+   JSONObject tool = enriched.getJSONArray("messages").getJSONObject(1).getJSONArray("tool_calls").getJSONObject(0);
+   tool.put("provider", "private-value").getJSONObject("function").put("vendor_hint", "private-value");
+   JSONObject result = enriched.getJSONArray("messages").getJSONObject(2);
+   JSONObject textPart = new JSONObject().put("type","input_text").put("text","done")
+           .put("cache_control",new JSONObject()).put("signature","private-value");
+   result.put("content",new JSONArray().put(textPart));
+   String original = enriched.toString();
+   Set<String> warnings = new LinkedHashSet<>();
+   JSONObject converted = TraeProtocol.requestInternal(enriched,"chat","m",100,"s",true,null,"",0,false,warnings);
+   check(warnings.equals(new HashSet<>(Arrays.asList("trae-message-extensions-ignored",
+           "trae-text-extensions-ignored","trae-tool-extensions-ignored","trae-function-extensions-ignored"))));
+   check(converted.getJSONArray("messages").toString().equals(wire.getJSONArray("messages").toString()));
+   check(original.equals(enriched.toString()),"must preserve other route candidates");
+   textPart.put("type","file");
+   fails(()->TraeProtocol.request(enriched,"chat","m",100,"s",true,null));
+   textPart.put("type","text").put("text",42);
+   fails(()->TraeProtocol.request(enriched,"chat","m",100,"s",true,null));
+   textPart.put("text","done");
+   tool.getJSONObject("function").put("arguments","{");
+   fails(()->TraeProtocol.request(enriched,"chat","m",100,"s",true,null));
    history.remove("phase");
    JSONArray sent=wire.getJSONArray("messages");
    check(sent.getJSONObject(2).getString("tool_call_id").equals("c1") && !sent.getJSONObject(2).has("name"));
@@ -109,6 +124,12 @@ public class TraeProtocolOfflineTest {
   check(catalogWire.getInt("max_tokens")==64&&catalogWire.getJSONObject("user_message_context").getJSONObject("model_info").getInt("prompt_max_tokens")==999936);
   JSONObject missing=new JSONObject(req.toString());missing.getJSONArray("messages").remove(3);fails(()->TraeProtocol.request(missing,"chat","kimi",100,"s",true,null));
   JSONObject interrupted=new JSONObject(req.toString());interrupted.getJSONArray("messages").put(2,new JSONObject("{\"role\":\"user\",\"content\":\"next\"}"));fails(()->TraeProtocol.request(interrupted,"chat","kimi",100,"s",true,null));
+  JSONObject imageRequest = new JSONObject(base.toString());
+  JSONObject image = new JSONObject().put("url","data:image/png;base64,YWJj").put("hint","private-value");
+  JSONObject imagePart = new JSONObject().put("type","image_url").put("image_url",image).put("provider","private-value");
+  imageRequest.getJSONArray("messages").getJSONObject(0).put("content",new JSONArray().put(imagePart));
+  String imageWire = TraeProtocol.request(imageRequest,"chat","m",100,"s",true,null).toString();
+  check(imageWire.contains("YWJj") && !imageWire.contains("private-value"));
   JSONObject badimg=new JSONObject(base.toString());badimg.getJSONArray("messages").getJSONObject(0).put("content",new JSONArray("[{\"type\":\"image_url\",\"image_url\":{\"url\":\"data:image/png;base64,AB==\"}}]"));fails(()->TraeProtocol.request(badimg,"chat","m",100,"s",true,null));
   JSONObject schema=new JSONObject("{\"type\":\"object\",\"properties\":{\"type\":{\"enum\":[\"x\"]},\"$ref\":{\"type\":\"string\"}},\"example\":{\"$ref\":\"literal\",\"enum\":[1]}}");JSONArray kt=new JSONArray().put(new JSONObject().put("function",new JSONObject().put("name","run").put("parameters",schema)));JSONObject kr=new JSONObject(base.toString()).put("tools",kt);JSONObject ko=new JSONObject(TraeProtocol.request(kr,"chat","kimi",100,"s",true,null).getJSONArray("tools").getJSONObject(0).getJSONObject("function").getString("parameters"));check(ko.getJSONObject("properties").getJSONObject("type").getString("type").equals("string"));check(!ko.getJSONObject("example").has("type"));
   TraeProtocol.Decoder parallel=new TraeProtocol.Decoder(tools,"m");parallel.accept("output","{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"a\\\":\"}},{\"index\":1,\"function\":{\"name\":\"run\",\"arguments\":\"{}\"}}]}");parallel.accept("output","{\"tool_calls\":[{\"index\":0,\"id\":\"x\",\"function\":{\"name\":\"run\",\"arguments\":\"{\\\"a\\\":1}\"}},{\"index\":1,\"id\":\"y\"}]}");List<JSONObject> two=parallel.accept("stream.finish","{\"usage\":{\"prompt_tokens\":2}}");check(two.get(0).getJSONArray("choices").getJSONObject(0).getJSONObject("delta").getJSONArray("tool_calls").length()==2);check(parallel.usage.getBoolean("magpie_cache_unknown"));
