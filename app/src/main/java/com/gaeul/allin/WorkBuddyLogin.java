@@ -23,6 +23,7 @@ final class WorkBuddyLogin {
         final long deadline = System.currentTimeMillis() + 300000L;
         JSONObject token, account;
         String savedId;
+        int consecutiveNetworkFailures;
         Flow(String provider, String state, String authUrl) { this.provider=provider; this.state=state; this.authUrl=authUrl; }
     }
     private WorkBuddyLogin() {}

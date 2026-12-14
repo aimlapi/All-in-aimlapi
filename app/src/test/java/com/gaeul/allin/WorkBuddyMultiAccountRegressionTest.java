@@ -37,10 +37,18 @@ public final class WorkBuddyMultiAccountRegressionTest {
         public void connect(){throw new AssertionError("Real provider connections are forbidden");}
         public boolean usingProxy(){return false;}public void disconnect(){disconnected=true;}
         public OutputStream getOutputStream(){return sent;}
-        public int getResponseCode(){if(!seen){seen=true;api.calls.add(this);}return 200;}
+        public int getResponseCode() throws IOException {
+            if (api.identityTimeouts > 0 && getURL().getPath().equals("/v2/plugin/login/account")) {
+                api.identityTimeouts--;
+                throw new java.net.SocketTimeoutException("synthetic timeout");
+            }
+            if(!seen){seen=true;api.calls.add(this);}
+            return 200;
+        }
         public InputStream getInputStream(){return new ByteArrayInputStream(api.answer(this).toString().getBytes(StandardCharsets.UTF_8));}
     }
     private static final class FakeApi {
+        int identityTimeouts;
         int states;
         volatile boolean failIdentityAfterDelete;
         final CountDownLatch catalogEntered=new CountDownLatch(1), catalogRelease=new CountDownLatch(1);
@@ -278,6 +286,12 @@ public final class WorkBuddyMultiAccountRegressionTest {
         check("platform=workbuddy-ai".equals(api.calls.get(0).getURL().getQuery()),
                 "International browser authorization uses the international platform");
         Map<String, List<String>> state = query("state", init.getString("state"));
+        api.identityTimeouts = 2;
+        for (int i=0; i<2; i++) {
+            JSONObject pending = ask(gateway, pollPath, state);
+            check("pending".equals(pending.optString("status")) && "identity".equals(pending.optString("phase")),
+                    "A transient identity timeout keeps the original flow");
+        }
         JSONObject saved = ask(gateway, pollPath, state);
         check(saved.optBoolean("ok") && "success".equals(saved.optString("status")) && saved.has("id"),
                 "International account login returns a confirmed saved slot");
@@ -311,6 +325,11 @@ public final class WorkBuddyMultiAccountRegressionTest {
         JSONObject desktop = ask(gateway, "/api/auth/workbuddy/init-login", query("region", "global"));
         check(desktop.optBoolean("ok") && "https://www.workbuddy.ai".equals(desktop.optString("baseUrl")),
                 "Desktop global region resolves to the same international API");
+        Map<String,List<String>> expired = query("state", desktop.getString("state"));
+        api.identityTimeouts = 3;
+        for (int status : new int[]{200,200,502,410}) {
+            check(ask(gateway,pollPath,expired).getInt("_http")==status,"Bounded retries must retire a failed flow");
+        }
     }
 
     public static void main(String[] args)throws Exception {

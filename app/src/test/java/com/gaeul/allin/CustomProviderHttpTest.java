@@ -83,7 +83,43 @@ public final class CustomProviderHttpTest {
         String header(String name) {for(Map.Entry<String,List<String>> e:headers.entrySet())if(name.equalsIgnoreCase(e.getKey()))return String.join(",",e.getValue());return "";}
         public void close() {server.stop(0);executor.shutdownNow();}
     }
+    static void nativeEfforts() throws Exception {
+        String model = "gpt-6.3-astra";
+        try (Peer first = new Peer("responses"); Peer second = new Peer("responses")) {
+            JSONObject a = provider("responses","auto",first.base()).put("models",new JSONArray().put(model))
+                    .put("modelAliases",new JSONObject().put(model,model+"@A"));
+            JSONObject b = provider("responses","auto",second.base()).put("id","custom-second").put("name","Second")
+                    .put("models",new JSONArray().put(model)).put("modelAliases",new JSONObject().put(model,model));
+            JSONObject cfg = config(a).put("routing",new JSONObject().put("groupsEnabled",true));
+            cfg.getJSONArray("providers").put(b);
+            cfg.getJSONArray("groups").put(new JSONObject().put("id","pair").put("name","Pair").put("strategy","order")
+                    .put("targets",new JSONArray().put("custom-test/"+model).put("custom-second/"+model)));
+            GatewayServer gateway = RoutingSetupOfflineTest.server(cfg);
+            gateway.setVendorConnectionsForTests(url -> (HttpURLConnection)new URL(url).openConnection());
+            for (String ref : new String[]{model,model+"@A","custom-second/"+model,"group/pair"}) {
+                Peer expected = ref.equals(model) || ref.startsWith("custom-second/") ? second : first;
+                for (String effort : new String[]{"low","max","ultra","persistent"}) {
+                    for (boolean stream : new boolean[]{false,true}) {
+                        int before = expected.calls.get();
+                        JSONObject req = ingress("responses",stream,stream).put("model",ref).put("store",false)
+                                .put("reasoning",new JSONObject().put("effort",effort));
+                        NanoHTTPD.Response response = call(gateway,"/v1/responses","POST",req,false);
+                        String body = GatewayAccessBoundaryOfflineTest.body(response);
+                        check(response.getStatus().getRequestStatus()==200 && body.contains("PASS9193"),ref+" "+effort+" "+body);
+                        check(expected.calls.get()==before+1 && expected.path.equals("/relay/v1/responses"),"wrong route "+ref);
+                        check(expected.received.getJSONObject("reasoning").getString("effort").equals(effort),"effort changed");
+                        check(!expected.received.getBoolean("store") && expected.received.getString("model").equals(model),"native fields changed");
+                    }
+                }
+            }
+            JSONObject invalid = ingress("responses",false,false).put("model",model)
+                    .put("reasoning",new JSONObject().put("effort","impossible"));
+            check(call(gateway,"/v1/responses","POST",invalid,false).getStatus().getRequestStatus()==400,"invalid effort accepted");
+            check(first.calls.get()+second.calls.get()==32,"unexpected request or retry");
+        }
+    }
     static void matrix() throws Exception {
+        nativeEfforts();
         for(String upstream:new String[]{"openai","responses","anthropic"}) for(String client:new String[]{"openai","responses","anthropic"}) for(boolean stream:new boolean[]{false,true}) {
             try(Peer peer=new Peer(upstream)) {
                 GatewayServer g=RoutingSetupOfflineTest.server(config(provider(upstream,"auto",peer.base())));

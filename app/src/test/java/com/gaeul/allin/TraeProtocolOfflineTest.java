@@ -32,6 +32,28 @@ public class TraeProtocolOfflineTest {
  public static void main(String[] args)throws Exception{
   {JSONObject t=new JSONObject("{\"model\":\"m\",\"messages\":[{\"role\":\"user\",\"content\":\"go\"},{\"role\":\"assistant\",\"content\":null,\"reasoning_content\":\"r\",\"tool_calls\":[{\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"run\",\"arguments\":\"{}\"}}]},{\"role\":\"tool\",\"tool_call_id\":\"c1\",\"name\":\"run\",\"content\":\"done\"}]}").put("tools",new JSONArray("[{\"type\":\"function\",\"function\":{\"name\":\"run\",\"parameters\":{\"type\":\"object\"}}}]"));
    JSONObject wire=TraeProtocol.request(t,"chat","m",100,"s",true,null);
+   JSONObject history=t.getJSONArray("messages").getJSONObject(1);
+   history.put("reasoning",history.remove("reasoning_content"));
+   JSONObject aliasWire=TraeProtocol.request(t,"chat","m",100,"s",true,null);
+   check(aliasWire.getJSONArray("messages").toString().equals(wire.getJSONArray("messages").toString()),"reasoning alias changed tool history");
+   check(history.has("reasoning"),"input mutated");
+   history.put("reasoning_content","different");
+   fails(()->TraeProtocol.request(t,"chat","m",100,"s",true,null));
+   history.put("reasoning","r").put("reasoning_content","r");
+   TraeProtocol.request(t,"chat","m",100,"s",true,null);
+   history.put("reasoning",new JSONObject());
+   fails(()->TraeProtocol.request(t,"chat","m",100,"s",true,null));
+   history.put("reasoning",JSONObject.NULL);
+   TraeProtocol.request(t,"chat","m",100,"s",true,null);
+   history.remove("reasoning");
+   history.put("phase","private-value");
+   try {
+    TraeProtocol.request(t,"chat","m",100,"s",true,null);
+    throw new AssertionError("unknown extension accepted");
+   } catch(java.io.IOException expected) {
+    check(expected.getMessage().contains("messages[1].phase")&&!expected.getMessage().contains("private-value"));
+   }
+   history.remove("phase");
    JSONArray sent=wire.getJSONArray("messages");
    check(sent.getJSONObject(2).getString("tool_call_id").equals("c1") && !sent.getJSONObject(2).has("name"));
    JSONObject badName=new JSONObject(t.toString());badName.getJSONArray("messages").getJSONObject(2).put("name",7);

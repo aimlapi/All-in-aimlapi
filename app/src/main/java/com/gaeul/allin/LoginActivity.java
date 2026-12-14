@@ -300,6 +300,7 @@ public class LoginActivity extends Activity {
             content.addView(workBuddyCopyLinkButton, btnLp);
             root.addView(content);
             setContentView(root);
+            restoreWorkBuddyBrowser(savedInstanceState);
             return;
         }
 
@@ -634,12 +635,17 @@ public class LoginActivity extends Activity {
 
     @Override
     public Object onRetainNonConfigurationInstance() {
+        if (usesWorkBuddySystemBrowser() && !currentState.isEmpty()) return workBuddyBrowserUrl;
         if (catPawSession != null) catPawSession.detach();
         return catPawSession;
     }
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
+        if (usesWorkBuddySystemBrowser() && !currentState.isEmpty()) {
+            outState.putString("workBuddyState", currentState);
+            outState.putLong("workBuddyDeadline", workBuddyBrowserDeadline);
+        }
         if (catPawSession != null) {
             outState.putString("catpawFlowId", catPawSession.flowId);
             outState.putString("catpawUrl", catPawSession.url);
@@ -650,6 +656,29 @@ public class LoginActivity extends Activity {
             }
         }
         super.onSaveInstanceState(outState);
+    }
+
+    private void restoreWorkBuddyBrowser(Bundle saved) {
+        if (saved == null) return;
+        String state = saved.getString("workBuddyState", "");
+        if (state.isEmpty()) return;
+        long deadline = saved.getLong("workBuddyDeadline");
+        long remaining = deadline - android.os.SystemClock.elapsedRealtime();
+        if (remaining <= 0 || remaining > 300000L) {
+            workBuddyDoneButton.setText("重新授权");
+            subtitleView.setText("本次授权已过期，请先检查账号池，再按需重新授权。");
+            return;
+        }
+        currentState = state;
+        workBuddyBrowserDeadline = deadline;
+        Object retained = getLastNonConfigurationInstance();
+        if (retained instanceof String && !((String) retained).isEmpty()) {
+            workBuddyBrowserUrl = (String) retained;
+            workBuddyReopenBrowserButton.setVisibility(View.VISIBLE);
+            workBuddyCopyLinkButton.setVisibility(View.VISIBLE);
+        }
+        subtitleView.setText("正在继续确认浏览器中的授权，请勿重复登录。");
+        startWorkBuddyPolling(state, ++workBuddyGeneration);
     }
 
     private boolean usesWorkBuddyAuthorization() {

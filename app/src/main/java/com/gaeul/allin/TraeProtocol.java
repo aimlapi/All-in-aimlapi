@@ -123,6 +123,31 @@ public final class TraeProtocol {
     public static JSONObject request(JSONObject openai,String function,String modelName,int maxOutput,String session,boolean sees,JSONArray levels,String baseModel,int maxWindow,boolean maxMode) throws Exception {
         return requestInternal(openai,function,modelName,maxOutput,session,sees,levels,baseModel,maxWindow,maxMode);
     }
+    private static final Set<String> MESSAGE_FIELDS = new HashSet<>(Arrays.asList(
+            "role","content","tool_calls","tool_call_id","reasoning_content","reasoning",
+            "name","metadata","refusal","annotations"));
+
+    private static void validateHistory(JSONObject message, String role, int index) throws IOException {
+        for (Iterator<String> keys = message.keys(); keys.hasNext();) {
+            String key = keys.next();
+            if (!MESSAGE_FIELDS.contains(key)) {
+                String field = key.matches("[A-Za-z_][A-Za-z0-9_]{0,39}") ? key : "<unknown>";
+                throw bad("unsupported message field at messages[" + index + "]." + field);
+            }
+        }
+        // Trae history contains visible content and calls only. Never copy private reasoning to content.
+        for (String key : new String[]{"reasoning_content", "reasoning"}) {
+            if (message.has(key) && (!"assistant".equals(role)
+                    || (!message.isNull(key) && !(message.opt(key) instanceof String)))) {
+                throw bad("invalid reasoning content at messages[" + index + "]." + key);
+            }
+        }
+        if (!message.isNull("reasoning") && !message.isNull("reasoning_content")
+                && !message.opt("reasoning").equals(message.opt("reasoning_content"))) {
+            throw bad("conflicting reasoning fields at messages[" + index + "]");
+        }
+    }
+
     private static JSONObject requestInternal(JSONObject openai,String function,String modelName,int maxOutput,String session,boolean sees,JSONArray levels,String baseModel,int maxWindow,boolean maxMode) throws Exception {
         if(openai==null)throw bad("missing request");
         // Constructed wire body never copies extension fields. Reject known controls
@@ -165,9 +190,8 @@ public final class TraeProtocol {
         Map<String,String> callNames=new HashMap<>();
         for(int i=0;i<msgs.length();i++){
             JSONObject m=msgs.getJSONObject(i);
-            try{ImageContent.keys(m,"role","content","tool_calls","tool_call_id","reasoning_content","name","metadata","refusal","annotations");}catch(IllegalArgumentException ex){throw bad("unsupported message field");}
             String role=required(m,"role");
-            if(m.has("reasoning_content")&&(!role.equals("assistant")||(m.opt("reasoning_content")!=JSONObject.NULL&&!(m.opt("reasoning_content") instanceof String))))throw bad("invalid reasoning content");
+            validateHistory(m,role,i);
             if(m.has("refusal")&&(!role.equals("assistant")||(m.opt("refusal")!=JSONObject.NULL&&(!(m.opt("refusal") instanceof String)||!((String)m.opt("refusal")).isEmpty()))))throw bad("unsupported message field");
             if(m.has("annotations")&&(!role.equals("assistant")||(m.opt("annotations")!=JSONObject.NULL&&(!(m.opt("annotations") instanceof JSONArray)||((JSONArray)m.opt("annotations")).length()>0))))throw bad("unsupported message field");
             if(role.equals("developer"))role="system";
