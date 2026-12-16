@@ -626,7 +626,7 @@ public class WorkBuddyAutoTaskTest {
         hdrClient.listTasks(acc, false);
         hdrClient.listTasks(acc, true);
         checkEq(2, conns.size(), "two list requests");
-        checkEq("5.11.3", conns.get(0).getRequestProperty("X-Client-Version"), "desktop X-Client-Version");
+        checkEq("5.13.1", conns.get(0).getRequestProperty("X-Client-Version"), "desktop X-Client-Version");
         checkEq("windows", conns.get(0).getRequestProperty("X-Client-Platform"), "desktop X-Client-Platform");
         checkEq("WorkBuddy", conns.get(0).getRequestProperty("X-Client-Product"), "desktop X-Client-Product");
         checkEq("miniprogram", conns.get(1).getRequestProperty("X-Client-Platform"), "mp X-Client-Platform");
@@ -698,7 +698,7 @@ public class WorkBuddyAutoTaskTest {
         checkEq("done", res2.optString("status"), "Sequential_Tasks_2 completes");
         checkEq(1, expertConns.size(), "marketExpertList called once");
         checkEq("copilot.tencent.com", expertConns.get(0).getRequestProperty("X-Domain"), "marketExpertList uses bare X-Domain hostname");
-        checkEq("5.11.3", expertConns.get(0).getRequestProperty("X-Client-Version"), "marketExpertList sends X-Client-Version");
+        checkEq("5.13.1", expertConns.get(0).getRequestProperty("X-Client-Version"), "marketExpertList sends X-Client-Version");
     }
 
     public static void main(String[] args) throws Exception {

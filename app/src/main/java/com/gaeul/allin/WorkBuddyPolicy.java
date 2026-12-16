@@ -15,6 +15,12 @@ import java.util.UUID;
 
 /** Request headers for the two fixed WorkBuddy chat endpoints. */
 public final class WorkBuddyPolicy {
+    static final String CN_APP="5.13.1", CN_CLI="2.185.0";
+    static final String AI_APP="5.12.4", AI_CLI="2.181.0";
+    static String app(boolean ai) { return ai ? AI_APP : CN_APP; }
+    static String agent(boolean ai) {
+        return "WorkBuddy/"+app(ai)+" "+(ai?"workbuddy-ai":"WorkBuddy")+"/"+app(ai)+" CLI/"+(ai?AI_CLI:CN_CLI);
+    }
     private static final byte[] SALT = new byte[32];
     static { new SecureRandom().nextBytes(SALT); }
     private WorkBuddyPolicy() {}
@@ -41,9 +47,9 @@ public final class WorkBuddyPolicy {
         if(!uid.isEmpty())out.put("X-User-Id",uid);
         try {String enterprise=WorkBuddyLogin.enterpriseValue(account);if(!enterprise.isEmpty()){out.put("X-Enterprise-Id",enterprise);out.put("X-Tenant-Id",enterprise);}}
         catch(java.io.IOException invalid){throw new IllegalArgumentException("Invalid WorkBuddy enterprise identity");}
-        out.put("User-Agent","WorkBuddy/5.9.3 "+(ai?"workbuddy-ai":"WorkBuddy")+"/5.9.3 CLI/2.165.0");
+        out.put("User-Agent",agent(ai));
         out.put("X-Requested-With","XMLHttpRequest");out.put("X-Product","SaaS");out.put("X-IDE-Type","WorkBuddy");
-        out.put("X-IDE-Name","WorkBuddy");out.put("X-IDE-Version","5.9.3");out.put("X-Agent-Intent","craft");
+        out.put("X-IDE-Name","WorkBuddy");out.put("X-IDE-Version",app(ai));out.put("X-Agent-Intent","craft");
         out.put("X-Agent-Purpose","conversation");out.put("X-Agent-Type","main");out.put("X-Auth-Refresh-Source","workbuddy");
         out.put("Accept","application/json");out.put("Accept-Encoding","identity");
         return out;
@@ -130,12 +136,12 @@ public final class WorkBuddyPolicy {
             h.put("X-Domain", expectedHost);
         }
         if (!uid.isEmpty()) h.put("X-User-Id", uid);
-        h.put("User-Agent", "WorkBuddy/5.9.3 " + (ai ? "workbuddy-ai" : "WorkBuddy") + "/5.9.3 CLI/2.165.0");
+        h.put("User-Agent", agent(ai));
         h.put("X-Requested-With", "XMLHttpRequest");
         h.put("X-Product", "SaaS");
         h.put("X-IDE-Type", "WorkBuddy");
         h.put("X-IDE-Name", "WorkBuddy");
-        h.put("X-IDE-Version", "5.9.3");
+        h.put("X-IDE-Version", app(ai));
         h.put("X-Agent-Intent", "craft");
         h.put("X-Agent-Purpose", "conversation");
         h.put("X-Agent-Type", "main");

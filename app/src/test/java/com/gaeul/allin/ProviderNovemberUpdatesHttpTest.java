@@ -125,6 +125,23 @@ public final class ProviderNovemberUpdatesHttpTest {
 
     private static void settlement() {
         TraeSettlement state=new TraeSettlement();
+        try(RequestContext ctx=new RequestContext("bill",NetworkPolicy.capture(),5000);
+            TraeSettlement.Turn turn=state.begin("late")) {
+            int[] calls={0};
+            JSONObject usage=new JSONObject().put("prompt_tokens",100).put("completion_tokens",20);
+            JSONObject result=turn.settle(usage,ctx,ms->{
+                check(ms>0 && ms<=1500,"bounded bill lookup");
+                if(++calls[0]==1)return null;
+                return new TraeSettlement.Reading(100,calls[0]==2?0:20,60,new BigDecimal("0.3"));
+            });
+            check(calls[0]==3 && CacheUsage.read(result)==60,"delayed partial bill reconciles");
+        }
+        try(RequestContext ctx=new RequestContext("bill",NetworkPolicy.capture(),5000);
+            TraeSettlement.Turn turn=state.begin("cancel")) {
+            int[] calls={0};
+            JSONObject usage=new JSONObject().put("prompt_tokens",100).put("completion_tokens",20);
+            check(turn.settle(usage,ctx,ms->{calls[0]++;ctx.cancel("stop");return null;})==usage && calls[0]==1,"cancel stops polling");
+        }
         JSONObject u=new JSONObject().put("prompt_tokens",100).put("completion_tokens",20).put("magpie_cache_unknown",true);
         try(TraeSettlement.Turn t=state.begin("acct/session")) {
             JSONObject v=t.finish(u,()->new TraeSettlement.Reading(100,20,70,new BigDecimal("0.25")));

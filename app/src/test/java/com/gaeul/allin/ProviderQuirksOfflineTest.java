@@ -9,8 +9,8 @@ public class ProviderQuirksOfflineTest {
     static final String WB_NATIVE="https://copilot.tencent.com/v1/messages";
     static final String CHAT_ALL="{\"User-Agent\":\"A\",\"X-Requested-With\":\"XMLHttpRequest\",\"X-Product\":\"SaaS\","
             +"\"X-Agent-Intent\":\"craft\",\"X-Agent-Purpose\":\"conversation\",\"X-Agent-Type\":\"main\",\"X-Auth-Refresh-Source\":\"workbuddy\"}";
-    static final String NATIVE_ALL="{\"User-Agent\":\"WorkBuddy/5.9.3 CLI/2.165.0\",\"X-Requested-With\":\"XMLHttpRequest\","
-            +"\"X-Product\":\"SaaS\",\"X-IDE-Type\":\"WorkBuddy\",\"X-IDE-Name\":\"WorkBuddy\",\"X-IDE-Version\":\"5.9.3\","
+    static final String NATIVE_ALL="{\"User-Agent\":\"WorkBuddy/5.13.1 CLI/2.185.0\",\"X-Requested-With\":\"XMLHttpRequest\","
+            +"\"X-Product\":\"SaaS\",\"X-IDE-Type\":\"WorkBuddy\",\"X-IDE-Name\":\"WorkBuddy\",\"X-IDE-Version\":\"5.13.1\","
             +"\"X-Agent-Intent\":\"craft\",\"X-Agent-Purpose\":\"conversation\",\"X-Agent-Type\":\"main\","
             +"\"X-Agent-Runtime\":\"local-agent\",\"Accept\":\"text/event-stream\"}";
     /** The engine 2 addition: the static SDK block, exactly as WorkBuddyPolicy writes it. */
@@ -23,7 +23,7 @@ public class ProviderQuirksOfflineTest {
             "\"Accept\":\"text/event-stream\","+FINGERPRINT_STATIC);
     /** The chat additions: the IDE block, the agent runtime and the response type. */
     static final String CHAT_FINGERPRINT_EXTRA="\"X-IDE-Type\":\"WorkBuddy\",\"X-IDE-Name\":\"WorkBuddy\","
-            +"\"X-IDE-Version\":\"5.9.3\",\"X-Agent-Runtime\":\"local-agent\",\"Accept\":\"application/json\"";
+            +"\"X-IDE-Version\":\"5.13.1\",\"X-Agent-Runtime\":\"local-agent\",\"Accept\":\"application/json\"";
     /** The full twenty-name chat rule: the frozen seven plus every static name the writer applies. */
     static final String CHAT_ALL_V2=CHAT_ALL.replace("\"X-Auth-Refresh-Source\":\"workbuddy\"",
             "\"X-Auth-Refresh-Source\":\"workbuddy\","+CHAT_FINGERPRINT_EXTRA+","+FINGERPRINT_STATIC);
@@ -52,14 +52,14 @@ public class ProviderQuirksOfflineTest {
         String url=WB_CHAT;
         Map<String,String> h=q.headers("workbuddy","openai",url); check(h.size()==7 && h.get("X-Product").equals("SaaS"));
         check(!h.containsKey("X-Conversation-ID"));
-        check("WorkBuddy/5.9.3 CLI/2.165.0".equals(h.get("User-Agent")));
-        check("WorkBuddy/5.9.3 workbuddy-ai/5.9.3 CLI/2.165.0".equals(q.headers("workbuddy-ai","openai","https://www.workbuddy.ai/v2/chat/completions").get("User-Agent")));
+        check("WorkBuddy/5.13.1 CLI/2.185.0".equals(h.get("User-Agent")));
+        check("WorkBuddy/5.12.4 workbuddy-ai/5.12.4 CLI/2.181.0".equals(q.headers("workbuddy-ai","openai","https://www.workbuddy.ai/v2/chat/completions").get("User-Agent")));
         String legacy=s.replace("1.0.2","1.0.1").replace("\"X-Agent-Type\": \"main\"", "\"X-Conversation-ID\": \"00000000-0000-0000-0000-000000000000\", \"X-Agent-Type\": \"main\"");
         check(ProviderQuirks.parse(legacy.getBytes(StandardCharsets.UTF_8)).headers("workbuddy","openai",url).containsKey("X-Conversation-ID"));
         reject(s.replace("\"X-Product\": \"SaaS\",", ""));
         reject(s.replace("\"X-Product\": \"SaaS\"", "\"X-Product\": \"SaaS\", \"Accept\": \"application/json\""));
         try{h.put("X-Product","bad");throw new AssertionError();}catch(UnsupportedOperationException expected){}
-        ProviderQuirks.Snapshot changed=ProviderQuirks.parse(s.replace("WorkBuddy/5.9.3 CLI/2.165.0","CLI/test-static").getBytes(StandardCharsets.UTF_8));
+        ProviderQuirks.Snapshot changed=ProviderQuirks.parse(s.replace("WorkBuddy/5.13.1 CLI/2.185.0","CLI/test-static").getBytes(StandardCharsets.UTF_8));
         check("CLI/test-static".equals(changed.headers("workbuddy","openai",url).get("User-Agent")));
         reject(s.replace("1.0.2","made-up"));
         check(q.headers("workbuddy-ai","openai","https://www.workbuddy.ai/v2/chat/completions").size()==7);
@@ -85,7 +85,7 @@ public class ProviderQuirksOfflineTest {
         check(v2.minimumEngineVersion==2 && v2.engineVersion==2 && v2.ruleCount()==1);
         Map<String,String> nat=v2.headers("workbuddy","anthropic",WB_NATIVE);
         check(nat.size()==11 && "text/event-stream".equals(nat.get("Accept")));
-        check("WorkBuddy/5.9.3 CLI/2.165.0".equals(nat.get("User-Agent")));
+        check("WorkBuddy/5.13.1 CLI/2.185.0".equals(nat.get("User-Agent")));
         check("WorkBuddy".equals(nat.get("X-IDE-Type")));
         check(v2.headers("workbuddy","openai",url).isEmpty());
         check(v2.headers("workbuddy","anthropic",url).isEmpty());
@@ -234,7 +234,7 @@ public class ProviderQuirksOfflineTest {
                 "Content-Encoding","X-Conversation-Message-ID","X-API-Key","x-user-agent","x-stainless-Lang"})
             reject(doc("2",nativeRule("n-extra","{\"User-Agent\":\"v\",\""+extra+"\":\"x\"}")));
         // engine-level value space equals the transport's: visible ASCII, <=256, non-empty
-        check(all.headers("workbuddy","anthropic",WB_NATIVE).get("X-IDE-Version").equals("5.9.3"));
+        check(all.headers("workbuddy","anthropic",WB_NATIVE).get("X-IDE-Version").equals("5.13.1"));
         reject(doc("2",nativeRule("n-long","{\"User-Agent\":\""+new String(new char[257]).replace('\0','A')+"\"}")));
         // every name the engine yields is non-reserved, so the transport's identity headers survive
         for(String name:nativeNames) check(!ProviderQuirks.isReservedHeaderName(name));
@@ -279,7 +279,7 @@ public class ProviderQuirksOfflineTest {
         Map<String,String> full=ProviderQuirks.parse(doc("2",chat("c-full",CHAT_ALL_V2))
                 .getBytes(StandardCharsets.UTF_8)).headers("workbuddy","openai",WB_CHAT);
         check(full.size()==20);
-        check("local-agent".equals(full.get("X-Agent-Runtime")) && "5.9.3".equals(full.get("X-IDE-Version")));
+        check("local-agent".equals(full.get("X-Agent-Runtime")) && "5.13.1".equals(full.get("X-IDE-Version")));
         check("1200".equals(full.get("X-Stainless-Timeout")) && "js".equals(full.get("X-Stainless-Lang")));
         // the same twenty are exactly what both halves of that contract name
         check(full.size()==CHAT_WRITER_NAMES.length);

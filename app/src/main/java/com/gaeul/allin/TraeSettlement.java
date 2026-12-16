@@ -22,6 +22,7 @@ final class TraeSettlement {
         Reading baseline;
     }
 
+    interface TimedReader { Reading read(long budget) throws Exception; }
     interface Reader { Reading read() throws Exception; }
 
     final class Turn implements AutoCloseable {
@@ -29,13 +30,40 @@ final class TraeSettlement {
         private boolean closed, completed;
         Turn(Slot slot) {this.slot=slot;}
 
+        JSONObject settle(JSONObject usage,RequestContext request,TimedReader reader) {
+            return finish(usage,()->{
+                long end=System.nanoTime()+3_000_000_000L;
+                for(int delay:new int[]{0,150,300,550,800,900}) {
+                    long left=(end-System.nanoTime())/1_000_000L;
+                    if(request.isCancelled() || left<=delay || request.remainingMillis()<=delay+1)return null;
+                    if(delay>0)request.awaitMillis(delay);
+                    synchronized(TraeSettlement.this) {
+                        if(closed || slot.unsafe)return null;
+                    }
+                    long budget=Math.min(1500,Math.min(request.remainingMillis()-1,(end-System.nanoTime())/1_000_000L));
+                    if(budget<=0 || request.isCancelled())return null;
+                    Reading r=reader.read(budget);
+                    if(request.isCancelled())return null;
+                    if(r==null)continue;
+                    Reading base=slot.baseline;
+                    long in=r.input-(base==null?0:base.input);
+                    long out=r.output-(base==null?0:base.output);
+                    // Retry only incomplete totals. Never attribute an overshoot to this turn.
+                    if(in<0 || out<0 || in>usage.optLong("prompt_tokens",-1)
+                            || out>usage.optLong("completion_tokens",-1))return null;
+                    if(in==usage.optLong("prompt_tokens",-1) && out==usage.optLong("completion_tokens",-1))return r;
+                }
+                return null;
+            });
+        }
+
         JSONObject finish(JSONObject usage,Reader reader) {
             synchronized(TraeSettlement.this) {
                 if(closed || completed || slot.unsafe || usage==null)return usage;
                 completed=true;
             }
             Reading reading;
-            try {reading=reader.read();} catch(Exception unavailable) {reading=null;}
+            try {reading=reader.read();} catch(InterruptedException interrupted) {Thread.currentThread().interrupt();reading=null;} catch(Exception unavailable) {reading=null;}
             synchronized(TraeSettlement.this) {
                 if(closed || slot.unsafe)return usage;
                 Reading before=slot.baseline;

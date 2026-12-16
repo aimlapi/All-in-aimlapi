@@ -43,9 +43,9 @@ public final class WorkBuddyCatalogHttpTest {
         check(conn != null, "vendor hook used: " + responseBody);
         check(conn.getURL().toString().equals("https://copilot.tencent.com/v3/config"), "url");
         check(conn.getRequestMethod().equals("GET") && !conn.getInstanceFollowRedirects(), "method and redirects");
-        String[][] headers = {{"Authorization", "Bearer fixture-token"}, {"User-Agent", "WorkBuddy/5.9.3 WorkBuddy/5.9.3 CLI/2.165.0"},
+        String[][] headers = {{"Authorization", "Bearer fixture-token"}, {"User-Agent", "WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0"},
                 {"X-Requested-With", "XMLHttpRequest"}, {"X-Product", "SaaS"}, {"X-IDE-Type", "WorkBuddy"},
-                {"X-IDE-Name", "WorkBuddy"}, {"X-IDE-Version", "5.9.3"}, {"X-Agent-Intent", "craft"},
+                {"X-IDE-Name", "WorkBuddy"}, {"X-IDE-Version", "5.13.1"}, {"X-Agent-Intent", "craft"},
                 {"X-Agent-Purpose", "conversation"}, {"X-Agent-Type", "main"}, {"X-Auth-Refresh-Source", "workbuddy"}, {"Accept", "application/json"}};
         for (String[] header : headers) check(header[1].equals(conn.getRequestProperty(header[0])), "header " + header[0]);
         check(conn.disconnected, "connection closed");

@@ -60,7 +60,7 @@ final class WorkBuddyLogin {
             String key=URLDecoder.decode(part.split("=",2)[0],"UTF-8");
             if(!"version".equals(key) && !"loginSessionId".equals(key))query.add(part);
         }
-        query.add("version=5.9.3"); query.add("loginSessionId="+UUID.randomUUID().toString().replace("-",""));
+        query.add("version="+WorkBuddyPolicy.app("workbuddy-ai".equals(provider))); query.add("loginSessionId="+UUID.randomUUID().toString().replace("-",""));
         StringBuilder encoded=new StringBuilder();
         for(String part:query){if(encoded.length()>0)encoded.append('&');encoded.append(part);}
         return new Flow(provider,state,base+"?"+encoded+fragment);
@@ -130,7 +130,7 @@ final class WorkBuddyLogin {
             conn.setInstanceFollowRedirects(false);conn.setRequestMethod(method);
             conn.setConnectTimeout(10000);conn.setReadTimeout(15000);
             conn.setRequestProperty("Accept","application/json");conn.setRequestProperty("Accept-Encoding","identity");
-            conn.setRequestProperty("User-Agent",WorkBuddyAuth.USER_AGENT);
+            conn.setRequestProperty("User-Agent",WorkBuddyAuth.userAgent("workbuddy-ai".equals(provider)));
             for(Map.Entry<String,String> header:headers.entrySet()) {
                 if(!safe(header.getValue()))throw new IOException("Invalid WorkBuddy account header");
                 conn.setRequestProperty(header.getKey(),header.getValue());

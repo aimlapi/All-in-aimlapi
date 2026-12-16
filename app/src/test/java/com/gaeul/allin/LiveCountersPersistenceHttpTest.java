@@ -158,9 +158,17 @@ public final class LiveCountersPersistenceHttpTest {
         JSONObject req = new JSONObject().put("model", model).put("stream", stream).put("max_tokens", 64);
         if ("/v1/responses".equals(path)) req.put("input", prompt);
         else req.put("messages", msgs);
+        long before = new JSONObject(httpCall(port, "GET", "/api/status", null)).getLong("totalRequests");
         String reply = httpCall(port, "POST", path, req.toString());
         check(reply.contains("OK"), path + " missing OK for " + model + " stream=" + stream + ": " + reply);
-        return new JSONObject(httpCall(port, "GET", "/api/status", null));
+        // EOF can precede server-side accounting. Poll status only, never replay inference.
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+        JSONObject status = new JSONObject(httpCall(port, "GET", "/api/status", null));
+        while (status.getLong("totalRequests") == before && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+            status = new JSONObject(httpCall(port, "GET", "/api/status", null));
+        }
+        return status;
     }
 
     public static void main(String[] args) throws Exception {

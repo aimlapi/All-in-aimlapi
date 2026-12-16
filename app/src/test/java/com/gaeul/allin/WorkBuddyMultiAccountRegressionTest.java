@@ -83,7 +83,7 @@ public final class WorkBuddyMultiAccountRegressionTest {
         String firstId=null;
         for(int i=1;i<=2;i++) {
             JSONObject init=ask(gateway,"/api/auth/workbuddy/init-login",Collections.emptyMap());check(init.optBoolean("ok"),"Official login initialized");
-            check(init.getString("authUrl").contains("version=5.9.3") && init.getString("authUrl").contains("loginSessionId="),"Official platform/version and unique browser session used");
+            check(init.getString("authUrl").contains("version=5.13.1") && init.getString("authUrl").contains("loginSessionId="),"Official platform/version and unique browser session used");
             JSONObject saved=ask(gateway,"/api/auth/workbuddy/poll-login",query("state",init.getString("state")));
             check(saved.optBoolean("ok") && saved.has("id") && !saved.has("token"),"Login returns only a confirmed id, never raw credential");
             if(i==1)firstId=saved.getString("id");else check(!firstId.equals(saved.getString("id")),"Personal and enterprise uid do not overwrite each other");

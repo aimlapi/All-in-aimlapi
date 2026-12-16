@@ -10,8 +10,8 @@ import javax.net.ssl.*;
 
 /** WorkBuddy OAuth contract aligned with community 0.2.54; never retry an ambiguous refresh POST. */
 final class WorkBuddyAuth {
-    static final String CLIENT_VERSION = "5.9.3";
-    static final String USER_AGENT = "WorkBuddy/" + CLIENT_VERSION;
+    static String userAgent(boolean ai) { return "WorkBuddy/" + WorkBuddyPolicy.app(ai); }
+    
     static final long EARLY_MS = 60_000L;
     static final long LEAD_MS = 5 * 60_000L;
     static final long AHEAD_MS = 10L * 86_400_000L;
@@ -270,7 +270,7 @@ final class WorkBuddyAuth {
         headers.put("Content-Type","application/json");
         headers.put("Accept","application/json");
         headers.put("Accept-Encoding","identity");
-        headers.put("User-Agent",USER_AGENT);
+        headers.put("User-Agent",userAgent("www.workbuddy.ai".equalsIgnoreCase(host)));
         headers.put("Content-Length","2");
         headers.put("X-Refresh-Token",account.optString("refresh"));
         headers.put("X-Auth-Refresh-Source","plugin");

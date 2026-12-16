@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * 覆盖 opencode-workbuddy-auth 0.2.54 关键对齐项的离线回归测试（P0 + P1 去企业云域名）：
- * 1) 刷新与登录 User-Agent: WorkBuddy/5.9.3；
+ * 1) 刷新与登录 User-Agent: WorkBuddy/5.13.1；
  * 2) merge() 对新 refreshToken JWT exp 解码与旧 refreshExpiresAt 清理；
  * 3) 长寿命凭据 AGED_MS(24h)/AHEAD_MS(10d) 主动滚续、退避、同 token 免写盘、失败降级保活；
  * 4) 后台 TokenMaintenance 覆盖 workbuddy / workbuddy-ai（离线延迟、恢复提交、401 停试）；
@@ -91,7 +91,8 @@ public final class WorkBuddyPlugin0254ParityOfflineTest {
         JSONObject acc = oauthAccount("a1", longAccess, "r-old", (nowSec + 27 * 86400L) * 1000L, now + 5000L);
 
         Map<String, String> headers = WorkBuddyAuth.refreshHeaders("copilot.tencent.com", acc);
-        check("WorkBuddy/5.9.3".equals(headers.get("User-Agent")), "refresh must send WorkBuddy/5.9.3 UA: " + headers);
+        check("WorkBuddy/5.12.4".equals(WorkBuddyAuth.refreshHeaders("www.workbuddy.ai",acc).get("User-Agent")), "international refresh version");
+        check("WorkBuddy/5.13.1".equals(headers.get("User-Agent")), "refresh must send WorkBuddy/5.13.1 UA: " + headers);
         check("r-old".equals(headers.get("X-Refresh-Token")), "refresh header carries refresh token");
         check("plugin".equals(headers.get("X-Auth-Refresh-Source")), "refresh source is plugin");
 
@@ -149,8 +150,8 @@ public final class WorkBuddyPlugin0254ParityOfflineTest {
         WorkBuddyLogin.Flow flow = WorkBuddyLogin.begin("workbuddy",
                 (p, m, path, h, b) -> WorkBuddyLogin.call(p, m, path, h, b, mockFactory));
         check("st1".equals(flow.state), "login flow started");
-        check(seenUa.size() == 1 && "WorkBuddy/5.9.3".equals(seenUa.get(0)),
-                "WorkBuddyLogin.call must carry User-Agent WorkBuddy/5.9.3: " + seenUa);
+        check(seenUa.size() == 1 && "WorkBuddy/5.13.1".equals(seenUa.get(0)),
+                "WorkBuddyLogin.call must carry User-Agent WorkBuddy/5.13.1: " + seenUa);
     }
 
     // ------------------------------------------------------------------ 3: 提前滚续 + 退避 + 降级保活 + 免写盘

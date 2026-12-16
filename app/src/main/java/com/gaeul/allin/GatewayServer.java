@@ -24237,7 +24237,7 @@ public class GatewayServer extends NanoHTTPD {
                 if (i == 0) traeRateHistory(selectedAccount).asked(System.currentTimeMillis());
                 call=traeSend(target,payload,activeTraeAccount,meta,sid,levels,function,requested,req,out,
                         format==null?null:format.output(mask,middleware),settlement==null?null:
-                            usage->settlement.finish(usage,()->TraeAuth.sessionSettlement(activeTraeAccount,sid,req,stream?400:1000)));
+                            usage->settlement.settle(usage,req,budget->TraeAuth.sessionSettlement(activeTraeAccount,sid,req,budget)));
                 int rejectionPriority = -1;
                 if (call.error!=null || call.stream==null) {
                     String code=call.error==null?call.code:call.error.code;

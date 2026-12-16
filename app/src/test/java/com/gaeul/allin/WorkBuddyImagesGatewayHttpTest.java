@@ -82,7 +82,7 @@ public final class WorkBuddyImagesGatewayHttpTest {
                 "https://copilot.tencent.com/v2/images/generations", "ck_synthetic_abcdef12", apiAccount);
         check("Bearer ck_synthetic_abcdef12".equals(cnGen.get("Authorization")), "CN image auth header");
         check("ck_synthetic_abcdef12".equals(cnGen.get("X-API-Key")), "CN image API key header");
-        check(cnGen.get("User-Agent").contains("WorkBuddy/5.9.3"), "CN image WorkBuddy User-Agent");
+        check(cnGen.get("User-Agent").contains("WorkBuddy/5.13.1"), "CN image WorkBuddy User-Agent");
 
         Map<String, String> aiEdit = WorkBuddyPolicy.imageHeaders("workbuddy-ai",
                 "https://www.workbuddy.ai/v2/images/edits", "oa-access", oauthAccount);
@@ -176,7 +176,9 @@ public final class WorkBuddyImagesGatewayHttpTest {
             }
             check(r.headers.get("Content-Encoding") == null,
                     "WorkBuddy upstream image body must never be gzip-compressed: " + r.headers);
-            check(r.headers.get("User-Agent") != null && r.headers.get("User-Agent").contains("WorkBuddy/5.9.3"),
+            check(r.headers.get("User-Agent") != null && r.headers.get("User-Agent").equals("hy-image-3.5".equals(r.body.optString("model"))
+                    ? "WorkBuddy/5.12.4 workbuddy-ai/5.12.4 CLI/2.181.0"
+                    : "WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0"),
                     "upstream image receives WorkBuddy User-Agent");
 
             String model = r.body.optString("model");

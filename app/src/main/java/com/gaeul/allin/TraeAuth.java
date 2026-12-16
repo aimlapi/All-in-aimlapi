@@ -191,7 +191,8 @@ public final class TraeAuth {
                 headers.put("Content-Type","application/json");
                 headers.put("Authorization","Cloud-IDE-JWT "+account.optString("token"));
                 Response response=http(url,"POST",new JSONObject().put("session_id",session),headers,lookup.network,lookup);
-                return response.status==200?TraeSettlement.parse(response.json):null;
+                if(response.status!=200)throw new java.io.IOException("Trae settlement unavailable");
+                return TraeSettlement.parse(response.json);
             } finally {request.removeCleanup(cancel);}
         }
     }

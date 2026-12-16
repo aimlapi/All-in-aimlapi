@@ -47,10 +47,10 @@ final class WorkBuddyAutoTask {
     private static final String MARKET_EXPERT_LIST_PATH = "/portal/operation-platform/market/expert/list";
     private static final String CHAT_COMPLETIONS_PATH = "/v2/chat/completions";
 
-    private static final String DESKTOP_VERSION_CN = "5.11.3";
+    private static final String DESKTOP_VERSION_CN = WorkBuddyPolicy.CN_APP;
     private static final String DESKTOP_COMMIT_CN = "ecace0f7028166695994300182295329b8b95449";
     private static final long DESKTOP_RELEASE_DATE_CN = 1794502169764L;
-    private static final String DESKTOP_UA_CN = "WorkBuddy/5.11.3 WorkBuddy/5.11.3 CLI/2.176.0";
+    private static final String DESKTOP_UA_CN = WorkBuddyPolicy.agent(false);
     private static final String DESKTOP_CLIENT_PLATFORM = "windows";
     private static final String DESKTOP_CLIENT_PRODUCT = "WorkBuddy";
     private static final String MP_PLATFORM = "miniprogram";
@@ -897,7 +897,7 @@ final class WorkBuddyAutoTask {
                     .put("sessionId", deriveHex36(uid, "session"))
                     .put("qimei36", deriveHex36(uid, "qimei"))
                     .put("extName", "workbuddy-desktop")
-                    .put("extVersion", DESKTOP_VERSION_CN)
+                    .put("extVersion", WorkBuddyPolicy.CN_CLI)
                     .put("os", "win32")
                     .put("arch", "x64")
                     .put("osVersion", "10.0.28000")
