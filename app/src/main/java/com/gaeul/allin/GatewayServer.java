@@ -25674,6 +25674,7 @@ public class GatewayServer extends NanoHTTPD {
     private boolean isStandardProvider(String providerId) {
         return "deepseek".equals(providerId) || "siliconflow".equals(providerId)
             || "openai".equals(providerId) || "openrouter".equals(providerId)
+            || "aimlapi".equals(providerId)
             || "tencent".equals(providerId) || "anthropic".equals(providerId);
     }
 

@@ -38,10 +38,11 @@ public final class ProviderEndpointProbeHttpTest {
         expected.put("openai", new String[]{"OPTIONS https://api.openai.com/v1/models", "OPTIONS https://api.openai.com/v1/chat/completions"});
         expected.put("anthropic", new String[]{"OPTIONS https://api.anthropic.com/v1/models", "OPTIONS https://api.anthropic.com/v1/messages"});
         expected.put("openrouter", new String[]{"OPTIONS https://openrouter.ai/api/v1/models", "OPTIONS https://openrouter.ai/api/v1/chat/completions"});
+        expected.put("aimlapi", new String[]{"OPTIONS https://api.aimlapi.com/v1/models", "OPTIONS https://api.aimlapi.com/v1/chat/completions"});
         expected.put("tencent", new String[]{"OPTIONS https://api.hunyuan.cloud.tencent.com/v1/models", "OPTIONS https://api.hunyuan.cloud.tencent.com/v1/chat/completions"});
         expected.put("loomy", new String[]{"GET https://loomyad.xunfei.cn/", "OPTIONS https://loomyad.xunfei.cn/api/v1/chat/completions"});
         String[] supported=ProviderEndpointProbe.supportedProviders();
-        check(supported.length==21 && new HashSet<>(Arrays.asList(supported)).equals(expected.keySet()), "fixed provider catalog");
+        check(supported.length==22 && new HashSet<>(Arrays.asList(supported)).equals(expected.keySet()), "fixed provider catalog");
         supported[0]="changed";
         check(ProviderEndpointProbe.supports("workbuddy") && !ProviderEndpointProbe.supports("changed"), "catalog defensive copy");
         check(!ProviderEndpointProbe.supports(null) && !ProviderEndpointProbe.supports("placeholder"), "no placeholder");

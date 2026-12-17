@@ -186,6 +186,7 @@ def offlineTestMains = [
         'com.gaeul.allin.AnthropicBridgeRequestTest',
         'com.gaeul.allin.WorkBuddyRequestPolicyOfflineTest',
         'com.gaeul.allin.ProviderEndpointProbeHttpTest',
+        'com.gaeul.allin.AimlApiProviderOfflineTest',
         'com.gaeul.allin.ProviderEndpointProbeTlsHttpTest',
         'com.gaeul.allin.ProviderEndpointProbeGatewayHttpTest',
         'com.gaeul.allin.ZCodePromptParityOfflineTest',

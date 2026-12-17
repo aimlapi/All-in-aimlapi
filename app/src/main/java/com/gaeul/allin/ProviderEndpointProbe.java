@@ -127,6 +127,10 @@ public final class ProviderEndpointProbe {
             new Endpoint("api", "模型目录", "https://openrouter.ai/api/v1/models", "OPTIONS"),
             new Endpoint("api", "推理服务", "https://openrouter.ai/api/v1/chat/completions", "OPTIONS"),
         });
+        catalog.put("aimlapi", new Endpoint[] {
+            new Endpoint("api", "模型目录", "https://api.aimlapi.com/v1/models", "OPTIONS"),
+            new Endpoint("api", "推理服务", "https://api.aimlapi.com/v1/chat/completions", "OPTIONS"),
+        });
         catalog.put("tencent", new Endpoint[] {
             new Endpoint("api", "模型目录", "https://api.hunyuan.cloud.tencent.com/v1/models", "OPTIONS"),
             new Endpoint("api", "推理服务", "https://api.hunyuan.cloud.tencent.com/v1/chat/completions", "OPTIONS"),

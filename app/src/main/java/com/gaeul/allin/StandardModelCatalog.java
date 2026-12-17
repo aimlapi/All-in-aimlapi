@@ -36,6 +36,7 @@ final class StandardModelCatalog {
         CatalogFailure(String safeMessage) { super(safeMessage); }
     }
     private static final int MAX_PAGES = 20, MAX_MODELS = 10000, MAX_BODY = 2 * 1024 * 1024;
+    private static final String AIMLAPI_CHAT_TYPE = "openai/chat-completions";
 
     static List<String> fetch(String provider, String baseUrl, String token, JSONObject metaOut,
                               ConnectionFactory factory) {
@@ -155,6 +156,11 @@ final class StandardModelCatalog {
                         Object id;
                         if (item instanceof JSONObject) {
                             JSONObject model = (JSONObject) item;
+                            // AI/ML API lists image, video, audio and embedding models in the same catalog;
+                            // only chat-completions entries can be served through the OpenAI passthrough.
+                            if (custom == null && "aimlapi".equals(provider)
+                                    && model.opt("type") instanceof String
+                                    && !AIMLAPI_CHAT_TYPE.equals(model.optString("type"))) continue;
                             id = model.opt("id");
                             if (id == null || JSONObject.NULL.equals(id) || "".equals(id)) id = model.opt("name");
                         } else id = item;

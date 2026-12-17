@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public final class AccountExportSelectionOfflineTest {
-    private static final Set<String> API=Set.of("workbuddy-ai","deepseek","siliconflow","openai","anthropic","openrouter","tencent");
+    private static final Set<String> API=Set.of("workbuddy-ai","deepseek","siliconflow","openai","anthropic","openrouter","aimlapi","tencent");
     private static int count;
     private static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);count++;}
     private static final class Backend implements AccountTransferPlan.Backend {
@@ -55,7 +55,7 @@ public final class AccountExportSelectionOfflineTest {
             AccountTransferCodec.Document output=AccountTransferCodec.parse(bytes,"");check(output.entries.size()==1,id+" exact count");
             AccountTransferCodec.Entry row=output.entries.get(0);check(row.valid()&&id.equals(row.provider),id+" valid roundtrip");
         }
-        check(AccountTransferCodec.parse(combined.prepare(b),"").entries.size()==21,"all 21 across provider reorder");
+        check(AccountTransferCodec.parse(combined.prepare(b),"").entries.size()==22,"all 22 across provider reorder");
         int w=ids.indexOf("workbuddy");JSONArray wb=entries.get(w).getJSONArray("accounts");
         b.intervening=()->b.config.put("unrelated","updated during serialization");int attempts=b.exports;
         check(singles.get(w).prepare(b).length>0&&b.exports-attempts==2,"CAS conflict retries only with fresh selected match");

@@ -9276,7 +9276,7 @@ html[data-theme="dark"] .perm-scanning .perm-item::after {
 
     // Pre-login endpoint probes share the native gateway's network policy.
     const endpointProbePending = new Set();
-    const ENDPOINT_PROBE_PROVIDERS = new Set(['workbuddy','workbuddy-ai','raccoon','catpaw','deepseek_web','zcode','qoder_cn','cline','codex','antigravity','trae-cn','doubao-work','github-copilot','minimax-code','deepseek','siliconflow','openai','anthropic','openrouter','tencent','loomy']);
+    const ENDPOINT_PROBE_PROVIDERS = new Set(['workbuddy','workbuddy-ai','raccoon','catpaw','deepseek_web','zcode','qoder_cn','cline','codex','antigravity','trae-cn','doubao-work','github-copilot','minimax-code','deepseek','siliconflow','openai','anthropic','openrouter','aimlapi','tencent','loomy']);
     const endpointProbeState = new Map();
     const endpointProbeScope = '仅探测官方固定地址，不代表用户自定义 base、地区或动态项目的实际地址；不改变路由。';
     function hydrateEndpointProbe(provider) {
@@ -11777,6 +11777,7 @@ html[data-theme="dark"] .perm-scanning .perm-item::after {
       deepseek: 'DeepSeek API',
       siliconflow: '硅基流动',
       openrouter: 'OpenRouter',
+      aimlapi: 'AI/ML API',
       tencent: '腾讯混元'
     });
 
@@ -23052,7 +23053,7 @@ async function removeCustomProvider(id) {
       'deepseek': 'deepseek.svg', 'deepseek_web': 'deepseek_web.svg',
       'github-copilot': 'github-copilot.svg', 'meoo': 'meoo.png',
       'minimax-code': 'minimax-code.svg', 'openai': 'openai.svg',
-      'openrouter': 'openrouter.svg', 'qoder_cn': 'qoder_cn.svg',
+      'openrouter': 'openrouter.svg', 'aimlapi': 'aimlapi.svg', 'qoder_cn': 'qoder_cn.svg',
       'raccoon': 'raccoon.svg', 'runable': 'runable.svg',
       'siliconflow': 'siliconflow.svg', 'tencent': 'tencent.svg',
       'trae-cn': 'trae-cn.svg', 'doubao-work': 'doubao-work.png', 'wenxin_web': 'wenxin_web.svg',
@@ -23806,7 +23807,7 @@ async function removeCustomProvider(id) {
       if (typeof retry === 'function') retry();
     }
 
-    const ACCOUNT_FILE_PROVIDERS = new Set(['zcode','workbuddy','workbuddy-ai','trae-cn','doubao-work','catpaw','deepseek_web','raccoon','loomy','deepseek','siliconflow','openai','anthropic','openrouter','tencent','qoder_cn','cline','codex','antigravity','github-copilot','minimax-code']);
+    const ACCOUNT_FILE_PROVIDERS = new Set(['zcode','workbuddy','workbuddy-ai','trae-cn','doubao-work','catpaw','deepseek_web','raccoon','loomy','deepseek','siliconflow','openai','anthropic','openrouter','aimlapi','tencent','qoder_cn','cline','codex','antigravity','github-copilot','minimax-code']);
     function openAccountFileTransfer(providerId, action) {
       if (!ACCOUNT_FILE_PROVIDERS.has(providerId) || !['import','export'].includes(action)) {
         showToast('此供应商尚不支持账号文件迁移'); return false;

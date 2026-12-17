@@ -16,10 +16,10 @@ final class AccountTransferCodec {
     static final int VERSION = 1, MAX_BYTES = 4 * 1024 * 1024, MAX_ENTRIES = 1024;
     static final List<String> PROVIDERS = Collections.unmodifiableList(Arrays.asList(
             "zcode", "workbuddy", "workbuddy-ai", "trae-cn", "doubao-work", "catpaw", "deepseek_web", "raccoon", "loomy",
-            "deepseek", "siliconflow", "openai", "anthropic", "openrouter", "tencent", "qoder_cn", "cline",
+            "deepseek", "siliconflow", "openai", "anthropic", "openrouter", "aimlapi", "tencent", "qoder_cn", "cline",
             "codex", "antigravity", "github-copilot", "minimax-code"));
     private static final Set<String> KEY_PROVIDERS = new HashSet<>(Arrays.asList(
-            "workbuddy-ai", "deepseek", "siliconflow", "openai", "anthropic", "openrouter", "tencent"));
+            "workbuddy-ai", "deepseek", "siliconflow", "openai", "anthropic", "openrouter", "aimlapi", "tencent"));
     private static final Set<String> GLOBAL_FIELDS = new HashSet<>(Arrays.asList(
             "server", "providers", "groups", "guard", "privacy", "network", "proxy", "headers", "baseUrl",
             "endpoint", "endpoints", "script", "command", "__proto__", "constructor", "prototype"));

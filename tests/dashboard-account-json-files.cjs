@@ -19,7 +19,8 @@ ${code}
   buttons[0].click();buttons[1].click();check(calls[calls.length-2].action==='import'&&calls[calls.length-1].action==='export','native actions '+id);
   check(calls[calls.length-1].id===id,'correct provider '+id);
  }
- check(calls.length===42,'twenty-one implemented suppliers have both actions');
+ check(calls.length===44,'twenty-two implemented suppliers have both actions');
+ check(calls.filter(call=>call.id==='aimlapi').length===2,'AI/ML API has both account file actions');
  check(calls.filter(call=>call.id==='doubao-work').length===2,'Doubao Work has both account file actions');
  const card=document.createElement('div');ensureAccountFileButtons(card,'agentmore');check(card.children.length===0,'placeholder not pretending support');
  ensureAccountFileButtons(document.querySelector('#legacy'),'antigravity');

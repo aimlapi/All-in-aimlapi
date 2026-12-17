@@ -788,6 +788,20 @@
       "enabled": true
     },
     {
+      "id": "aimlapi",
+      "name": "AI/ML API",
+      "status": "passthrough",
+      "baseUrl": "https://api.aimlapi.com/v1",
+      "protocol": "openai",
+      "keys": [],
+      "models": [
+        "google/gemini-2.5-flash",
+        "anthropic/claude-sonnet-4.6",
+        "deepseek/deepseek-chat"
+      ],
+      "enabled": true
+    },
+    {
       "id": "tencent",
       "name": "Tencent Hunyuan (腾讯混元)",
       "status": "passthrough",

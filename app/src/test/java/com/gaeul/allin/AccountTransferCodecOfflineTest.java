@@ -58,7 +58,7 @@ public final class AccountTransferCodecOfflineTest {
         try{AccountTransferCodec.parse(new byte[AccountTransferCodec.MAX_BYTES+1],"workbuddy");throw new AssertionError("oversize accepted");}catch(AccountTransferCodec.TransferException expected){checks++;}
         try{AccountTransferCodec.readBounded(new ByteArrayInputStream(new byte[AccountTransferCodec.MAX_BYTES+1]));throw new AssertionError("oversize stream accepted");}catch(IOException expected){checks++;}
         check(Arrays.equals(AccountTransferCodec.readBounded(new ByteArrayInputStream(exported)),exported),"bounded stream preserves exact bytes");
-        check(AccountTransferCodec.PROVIDERS.size()==21,"only implemented providers");
+        check(AccountTransferCodec.PROVIDERS.size()==22,"only implemented providers");
         for(String id:AccountTransferCodec.PROVIDERS)check(AccountTransferCodec.canonicalProvider(id).equals(id),"canonical supplier recognized");
         check(AccountTransferCodec.canonicalProvider("qoder#slot-2").equals("qoder_cn"),"upstream slot ID");
         check(AccountTransferCodec.canonicalProvider("trae-global").isEmpty(),"international identity not silently mapped to CN");

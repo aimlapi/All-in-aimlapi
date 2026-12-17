@@ -2,7 +2,7 @@ const fs=require('fs'),vm=require('vm'),assert=require('assert');
 const html=fs.readFileSync('app/src/main/assets/dashboard.html','utf8');
 for(const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(m[1]);
 const cards=['workbuddy-ai','loomy','workbuddy','raccoon','catpaw','github-copilot','minimax-code','deepseek_web','zcode','qoder_cn','cline','codex','antigravity','trae-cn','doubao-work'];
-const commercial=['deepseek','siliconflow','openai','anthropic','openrouter','tencent'];
+const commercial=['deepseek','siliconflow','openai','anthropic','openrouter','aimlapi','tencent'];
 for(const p of cards){const start=html.lastIndexOf('<div class="card"',html.indexOf('data-provider-logo="'+p+'"'));const end=html.indexOf('<!--',start+1);const card=html.slice(start,end<0?undefined:end);assert(card.includes('onclick="providerEndpointProbe(\''+p+'\')"'),p);assert(card.includes('id="endpoint-probe-status-'+p+'"'),p);}
 for(const p of ['workbuddy','raccoon']) assert(html.includes('onclick="triggerPlatformLogin(\''+p+'\')"'));
 assert(html.includes('onclick="antigravityProbe()">高级探测并切换端点'));
@@ -63,7 +63,7 @@ async function testCommercialRender(){
   vm.runInContext(html.slice(html.indexOf('    const endpointProbePending'),html.indexOf('    /**\n     * Antigravity (Google Code Assist) 登录：')),ctx);
   vm.runInContext(html.slice(html.indexOf('    function updateProviderKeys('),html.indexOf('    // 隐藏已取消的供应商')),ctx);
   vm.runInContext(html.slice(html.indexOf('    function renderCommercialKeys()'),html.indexOf('    // 赠送额度覆盖的模型名')),ctx);
-  ctx.renderCommercialKeys();assert.equal(container.children.length,7);assert.equal(JSON.stringify(providers),snapshot);
+  ctx.renderCommercialKeys();assert.equal(container.children.length,8);assert.equal(JSON.stringify(providers),snapshot);
   for(const p of commercial){const b=nodes['endpoint-probe-button-'+p];assert(b&&typeof b.onclick==='function',p);assert(nodes['endpoint-probe-status-'+p]);await b.onclick();const request=requests.at(-1);assert.equal(request.url,'/api/providers/endpoint-probe');assert.deepEqual(JSON.parse(request.options.body),{provider:p});}
   assert(container.children.find(r=>r.dataset.providerId==='custom').innerHTML.includes('自定义地址暂未提供此探测'));assert(!nodes['endpoint-probe-button-custom']);assert(!nodes['endpoint-probe-button-placeholder']);
   let row=container.children.find(r=>r.dataset.providerId==='openai');assert.equal(row.input.value,'draft-key');assert(row.innerHTML.includes('结构化 Key 保持原样'));
